@@ -1991,6 +1991,11 @@ impl App {
                 });
                 tab.opaque = message["own"] == true;
                 let private = tab.private;
+                // Bis hierher lag die gemerkte Farbe der Website dahinter. Ohne eigenen
+                // Hintergrund bliebe sie stehen, womöglich dunkel unter schwarzer Schrift.
+                if !tab.opaque && let Some((r, g, b)) = color {
+                    let _ = view.set_background_color((r, g, b, 255));
+                }
                 if kind == "painted" {
                     tab.painted = true;
                     tab.shared.upgrade_worked(&url);

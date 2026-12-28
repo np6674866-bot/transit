@@ -2,7 +2,7 @@
 # Bilder landen in "bilder" und klein im Protokoll. Aufruf: probelauf.ps1 <Ordner mit transit.exe>
 param([string]$Ordner)
 $ErrorActionPreference = 'Stop'
-Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+. "$PSScriptRoot\hilfen.ps1"
 Add-Type @'
 using System; using System.Text; using System.Collections.Generic; using System.Runtime.InteropServices;
 public static class Fenster {
@@ -16,18 +16,9 @@ public static class Fenster {
 '@
 $exe = (Resolve-Path "$Ordner\transit.exe").Path
 $env:TRANSIT_PROFILE = "$PWD\profil"
-New-Item -ItemType Directory -Force profil, bilder | Out-Null
+New-Item -ItemType Directory -Force profil | Out-Null
 '{"always_translate":["en"],"translate":true,"updates":false,"shield":true}' | Set-Content -Encoding ascii profil\settings.json
 $fehler = @()
-function Bild($name) {
-  $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds
-  $i = New-Object Drawing.Bitmap $b.Width, $b.Height
-  [Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size)
-  $i.Save("$PWD\bilder\$name.png")
-  $k = New-Object Drawing.Bitmap $i, ([int]($b.Width * .75)), ([int]($b.Height * .75))
-  $m = New-Object IO.MemoryStream; $k.Save($m, [Drawing.Imaging.ImageFormat]::Jpeg)
-  "BILD $name " + [Convert]::ToBase64String($m.ToArray())
-}
 function Lebt($wann) { if ($p.HasExited) { throw "$wann`: Transit hat sich beendet ($('0x{0:X8}' -f $p.ExitCode))" } }
 
 # Über einen Webserver, denn auf lokale Dateien wirkt Transit nicht ein.
@@ -51,6 +42,10 @@ Bild 'mini'
 [Windows.Forms.SendKeys]::SendWait('^+m'); Start-Sleep 1
 
 Oeffne 'http://localhost:8123/english.html'; Start-Sleep 30; Lebt 'Übersetzen'; Bild 'uebersetzt'
+# Die Seite davor war dunkel. Diese hat keine eigene Farbe und muss trotzdem weiß sein.
+$b = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+$punkt = (New-Object Drawing.Bitmap "$PWD\bilder\uebersetzt.png").GetPixel([int]($b.Width / 2), [int]($b.Height * .8))
+if ($punkt.GetBrightness() -lt .9) { $fehler += "Seite ohne eigenen Hintergrund ist nicht weiß: $punkt" }
 "Sprachen: $((Get-ChildItem profil\sprachen -ErrorAction SilentlyContinue).Name -join ' ')"
 Oeffne 'transit://verlauf'; Start-Sleep 3; Lebt 'Verlauf'; Bild 'verlauf'
 

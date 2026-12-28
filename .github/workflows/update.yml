@@ -1,0 +1,26 @@
+# Prüft auf einem echten Windows, ob sich eine ältere Version installiert und selbst aktualisiert.
+name: Update prüfen
+on:
+  workflow_dispatch:
+    inputs:
+      lauf: { description: Nummer des Laufs mit der alten Version, required: true }
+      neu: { description: Erwartete neue Version, required: true }
+permissions:
+  contents: read
+  actions: read
+jobs:
+  update:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: Transit-Windows
+          run-id: ${{ inputs.lauf }}
+          github-token: ${{ github.token }}
+      - shell: pwsh
+        env: { NEU: '${{ inputs.neu }}' }
+        run: |
+          Expand-Archive Transit-Windows.zip .
+          tests\windows\update.ps1 Transit $env:NEU
