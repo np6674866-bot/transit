@@ -1,10 +1,17 @@
 # Zeigt, an welcher Stelle Transit unter Windows abstürzt. Nur von Hand zu starten.
 name: Absturz untersuchen
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      lauf:
+        description: Nummer eines früheren Laufs, dessen Programm noch einmal untersucht wird
+        required: false
 permissions:
   contents: read
+  actions: read
 jobs:
   bauen:
+    if: inputs.lauf == ''
     runs-on: ubuntu-24.04
     env:
       CARGO_PROFILE_RELEASE_STRIP: 'false'
@@ -18,10 +25,15 @@ jobs:
         with: { name: Transit-Debug, path: dist/Transit }
   debugger:
     needs: bauen
+    if: ${{ !cancelled() && needs.bauen.result != 'failure' }}
     runs-on: windows-latest
     steps:
       - uses: actions/download-artifact@v4
-        with: { name: Transit-Debug, path: Transit }
+        with:
+          name: Transit-Debug
+          path: Transit
+          run-id: ${{ inputs.lauf || github.run_id }}
+          github-token: ${{ github.token }}
       - shell: pwsh
         timeout-minutes: 6
         run: |
@@ -30,6 +42,17 @@ jobs:
           if (-not $gdb) { $gdb = (Get-ChildItem C:\mingw64, C:\msys64, C:\Strawberry -Recurse -Filter gdb.exe -ErrorAction SilentlyContinue | Select-Object -First 1).FullName }
           "gdb: $gdb"
           (Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}' -ErrorAction SilentlyContinue).pv
-          Start-Process $gdb -ArgumentList '-batch','-ex','"set pagination off"','-ex','run','-ex','bt','-ex','"info registers rip rax rcx rdx r8 r9"','-ex','"x/6i $rip"','-ex','"thread apply all bt 12"','Transit\transit.exe' -RedirectStandardOutput aus.txt -RedirectStandardError fehler.txt -PassThru | Wait-Process -Timeout 120 -ErrorAction SilentlyContinue
+          @'
+          set pagination off
+          set confirm off
+          run
+          bt 40
+          info registers
+          x/8i $rip
+          thread apply all bt 12
+          '@ | Set-Content -Encoding ascii befehle.txt
+          $p = Start-Process $gdb -ArgumentList '-batch', '-x', 'befehle.txt', 'Transit\transit.exe' -RedirectStandardOutput aus.txt -RedirectStandardError fehler.txt -PassThru
+          $p | Wait-Process -Timeout 100 -ErrorAction SilentlyContinue
+          if (-not $p.HasExited) { 'Kein Absturz in 100 Sekunden'; Stop-Process -Name transit, gdb -Force -ErrorAction SilentlyContinue }
           Get-Content fehler.txt -Tail 60
-          Get-Content aus.txt | Where-Object { $_ -notmatch '^\[New Thread|^\[Thread .* exited' } | Select-Object -Last 220
+          Get-Content aus.txt | Where-Object { $_ -notmatch '^\[New Thread|^\[Thread .* exited' } | Select-Object -First 260
