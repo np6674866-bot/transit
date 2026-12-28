@@ -1,0 +1,5 @@
+<!doctype html><html lang="de"><meta charset="utf-8"><title>Videotest</title><body style="background:#101820;color:#fff;font:20px sans-serif"><p>Hier läuft ein Testvideo für den Mini-Player.</p>
+<video id="v" width="640" height="360" muted></video><script>
+const c = document.createElement('canvas'); c.width = 640; c.height = 360; const g = c.getContext('2d'); let n = 0;
+setInterval(() => { g.fillStyle = '#e0592a'; g.fillRect(0, 0, 640, 360); g.fillStyle = '#fff'; g.font = '80px sans-serif'; g.fillText('Bild ' + n++, 180, 200); }, 50);
+v.srcObject = c.captureStream(20); v.play();</script></html>

@@ -1,0 +1,8 @@
+# Fest, weil mit Rust 1.101.0 und den mingw-Werkzeugen aus Ubuntu 24.04 gebaute Programme unter
+# Windows sofort abstürzen (falscher Abstand beim Zugriff auf Thread-Speicher). Vor einem Wechsel
+# den Ablauf "Veröffentlichen" von Hand starten: Er führt Transit auf einem echten Windows aus.
+[toolchain]
+channel = "1.100.1"
+profile = "minimal"
+components = ["clippy"]
+targets = ["x86_64-pc-windows-gnu"]
