@@ -1,17 +1,27 @@
-# Baut, prüft und veröffentlicht eine Version, sobald eine Markierung wie v0.8.0 hochgeladen wird.
+# Baut Transit und probiert es auf einem echten Windows aus. Mit Haken bei "veroeffentlichen" (oder
+# bei einer Markierung wie v0.9.1) erscheint es danach als neue Version, aber nur, wenn alles klappt.
 # Jedes installierte Transit findet sie danach von selbst (src/update.rs).
 name: Veröffentlichen
 on:
   push:
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      veroeffentlichen:
+        description: Nach bestandenem Test als neue Version veröffentlichen
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
   bauen:
     runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v4
+      - id: version
+        run: sed -n 's/^version = "\(.*\)"/version=\1/p' Cargo.toml | head -1 >> "$GITHUB_OUTPUT"
       - run: sudo apt-get update && sudo apt-get install -y mingw-w64 libwebkit2gtk-4.1-dev
       - run: rustup toolchain install   # Version steht in rust-toolchain.toml
       - name: Version prüfen
@@ -38,14 +48,15 @@ jobs:
         if: always()
         with: { name: Bilder, path: bilder, if-no-files-found: ignore }
   hochladen:
-    if: startsWith(github.ref, 'refs/tags/')
-    needs: probelauf
+    if: inputs.veroeffentlichen || startsWith(github.ref, 'refs/tags/')
+    needs: [bauen, probelauf]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
       - uses: actions/download-artifact@v4
         with: { name: Transit-Windows }
-      - run: gh release create "$GITHUB_REF_NAME" Transit-Windows.zip --title "Transit ${GITHUB_REF_NAME#v}" --generate-notes --repo "$GITHUB_REPOSITORY"
+      - run: gh release create "v$VERSION" Transit-Windows.zip --title "Transit $VERSION" --target "$GITHUB_SHA" --generate-notes --repo "$GITHUB_REPOSITORY"
         env:
+          VERSION: ${{ needs.bauen.outputs.version }}
           GH_TOKEN: ${{ github.token }}
