@@ -30,6 +30,9 @@ function Bild($name) {
 }
 function Lebt($wann) { if ($p.HasExited) { throw "$wann`: Transit hat sich beendet ($('0x{0:X8}' -f $p.ExitCode))" } }
 
+# Über einen Webserver, denn auf lokale Dateien wirkt Transit nicht ein.
+$server = Start-Process python -ArgumentList '-m', 'http.server', '8123', '--bind', '127.0.0.1', '--directory', "`"$PSScriptRoot`"" -PassThru -WindowStyle Hidden
+
 $p = Start-Process $exe -PassThru
 Start-Sleep 25; Lebt 'Start'; Bild 'start'
 
@@ -38,7 +41,7 @@ function Oeffne($adresse) { $z = Start-Process $exe -ArgumentList $adresse -Pass
 Oeffne 'transit://einstellungen'; Start-Sleep 5; Lebt 'Einstellungen'; Bild 'einstellungen'
 [Windows.Forms.SendKeys]::SendWait('{TAB}{PGDN}'); Start-Sleep 2; Bild 'einstellungen2'
 
-Oeffne "`"$(Resolve-Path "$PSScriptRoot\video.html")`""; Start-Sleep 6; Lebt 'Video'
+Oeffne 'http://localhost:8123/video.html'; Start-Sleep 6; Lebt 'Video'
 $vorher = [Fenster]::Alle()
 [Windows.Forms.SendKeys]::SendWait('^+m'); Start-Sleep 4; Lebt 'Mini-Player'
 $neu = [Fenster]::Alle() | Where-Object { $_ -notin $vorher }
@@ -47,10 +50,11 @@ if (-not $neu) { $fehler += 'Kein Mini-Player-Fenster' }
 Bild 'mini'
 [Windows.Forms.SendKeys]::SendWait('^+m'); Start-Sleep 1
 
-Oeffne "`"$(Resolve-Path "$PSScriptRoot\english.html")`""; Start-Sleep 30; Lebt 'Übersetzen'; Bild 'uebersetzt'
+Oeffne 'http://localhost:8123/english.html'; Start-Sleep 30; Lebt 'Übersetzen'; Bild 'uebersetzt'
 "Sprachen: $((Get-ChildItem profil\sprachen -ErrorAction SilentlyContinue).Name -join ' ')"
 Oeffne 'transit://verlauf'; Start-Sleep 3; Lebt 'Verlauf'; Bild 'verlauf'
 
+Stop-Process $server
 $p.CloseMainWindow() | Out-Null
 if (-not $p.WaitForExit(15000)) { $fehler += 'Beendet sich nicht'; Stop-Process $p -Force }
 if ($fehler) { $fehler; exit 1 }
