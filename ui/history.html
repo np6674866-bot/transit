@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<title>Verlauf</title>
+<link rel="stylesheet" href="common.css">
+<link rel="stylesheet" href="library.css">
+<main>
+  <header>
+    <h1>Verlauf</h1>
+    <input id="q" type="text" placeholder="Verlauf durchsuchen" aria-label="Verlauf durchsuchen" spellcheck="false" autocomplete="off">
+    <select id="wipe" aria-label="Verlauf löschen">
+      <option value="">Löschen …</option>
+      <option value="1">Letzte Stunde</option>
+      <option value="24">Letzte 24 Stunden</option>
+      <option value="168">Letzte 7 Tage</option>
+      <option value="all">Alles</option>
+    </select>
+  </header>
+  <div id="sure" hidden><span></span><button id="no">Abbrechen</button><button id="yes" class="danger">Löschen</button></div>
+  <div id="list"></div>
+  <p id="empty" hidden></p>
+</main>
+<script src="common.js"></script>
+<script src="history.js"></script>
+</html>

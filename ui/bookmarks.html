@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<title>Lesezeichen</title>
+<link rel="stylesheet" href="common.css">
+<link rel="stylesheet" href="library.css">
+<main>
+  <header>
+    <h1>Lesezeichen</h1>
+    <input id="q" type="text" placeholder="Lesezeichen durchsuchen" aria-label="Lesezeichen durchsuchen" spellcheck="false" autocomplete="off">
+    <button id="add">Hinzufügen</button>
+  </header>
+  <div id="list"></div>
+  <p id="empty" hidden></p>
+</main>
+<dialog id="edit">
+  <form method="dialog">
+    <h1></h1>
+    <label>Name <input id="title" type="text" maxlength="120"></label>
+    <label id="url-line">Adresse <input id="url" type="text" spellcheck="false" placeholder="beispiel.de"></label>
+    <label id="folder-line">Ordner <input id="folder" type="text" maxlength="60" list="folders" placeholder="Lesezeichenleiste"></label>
+    <datalist id="folders"></datalist>
+    <div class="buttons"><button type="button" id="cancel">Abbrechen</button><button type="submit" class="main">Speichern</button></div>
+  </form>
+</dialog>
+<script src="common.js"></script>
+<script src="bookmarks.js"></script>
+</html>

@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<title>Leiste</title>
+<link rel="stylesheet" href="common.css">
+<link rel="stylesheet" href="bar.css">
+<div id="strip">
+  <div id="tabs" role="tablist"></div>
+  <button id="new" class="tool" data-icon="plus" title="Neuer Tab (Strg+T)" aria-label="Neuer Tab"></button>
+  <div class="gap"></div>
+  <button class="win" data-win="min" data-icon="min" title="Minimieren" aria-label="Minimieren"></button>
+  <button class="win" data-win="max" title="Maximieren" aria-label="Maximieren"></button>
+  <button class="win quit" data-win="close" data-icon="close" title="Schließen" aria-label="Fenster schließen"></button>
+</div>
+<div id="tools">
+  <div class="side">
+    <button id="back" class="tool" data-icon="back" title="Zurück (Alt+←)" aria-label="Zurück"></button>
+    <button id="forward" class="tool" data-icon="forward" title="Vor (Alt+→)" aria-label="Vor"></button>
+    <button id="reload" class="tool" title="Neu laden (F5)" aria-label="Neu laden"></button>
+    <span class="gap"></span>
+    <button id="star" class="tool" data-icon="star" title="Lesezeichen setzen (Strg+D)" aria-label="Lesezeichen setzen"></button>
+  </div>
+  <div id="field">
+    <span data-icon="search"></span>
+    <input id="address" type="text" spellcheck="false" autocomplete="off" aria-label="Suchen oder Adresse eingeben" placeholder="Suchen oder Adresse eingeben">
+    <button id="mini" data-icon="mini" title="Mini-Player (Strg+Umschalt+M)" aria-label="Mini-Player" hidden></button>
+    <button id="translate" data-icon="translate" aria-label="Seite übersetzen" hidden></button>
+    <button id="shield" data-icon="shield" aria-label="Werbeblocker"><b></b></button>
+  </div>
+  <div class="side end">
+    <button id="notice" hidden></button>
+    <button id="claude-page" class="tool" data-icon="handover" title="Diese Seite an Claude übergeben" aria-label="Diese Seite an Claude übergeben" hidden></button>
+    <button id="claude-screen" class="tool" data-icon="camera" title="Bildschirmfoto der Seite an Claude (Strg+Umschalt+E)" aria-label="Bildschirmfoto an Claude" hidden></button>
+    <button id="downloads" class="tool" data-icon="download" title="Downloads (Strg+J)" aria-label="Downloads"><i></i></button>
+    <button id="claude" class="tool" data-icon="spark" title="Claude (Strg+E)" aria-label="Claude"></button>
+    <button id="menu" class="tool" data-icon="more" aria-label="Menü"></button>
+  </div>
+</div>
+<div id="marks" aria-label="Lesezeichen" hidden></div>
+<div id="progress"></div>
+<script src="common.js"></script>
+<script src="translator.js"></script>
+<script src="bar.js"></script>
+</html>

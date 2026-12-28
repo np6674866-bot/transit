@@ -1,0 +1,50 @@
+body { overflow: hidden; }
+#backdrop { position: fixed; inset: 0; background: center / cover no-repeat; opacity: 0; transition: opacity .35s ease-out; }
+#backdrop.on { opacity: 1; }
+/* Fotos sind unruhiger als die gezeichneten Bilder: oben leicht abdunkeln, damit alles lesbar bleibt. */
+#backdrop.photo::after { content: ""; position: absolute; inset: 0; background: linear-gradient(#0b0d1399, #0b0d1300 46%); }
+main > * { animation: rise .32s cubic-bezier(.2, .8, .2, 1) backwards; }
+#search { animation-delay: .05s; }
+@keyframes rise { from { opacity: 0; transform: translateY(10px); } }
+main { position: relative; display: grid; justify-items: center; padding: 40px 16px 0; }
+#tiles { display: flex; flex-wrap: wrap; justify-content: center; gap: 18px; min-height: 92px; }
+.tile { width: 64px; display: grid; justify-items: center; gap: 7px; text-decoration: none; color: #fff; cursor: default; }
+.tile i {
+  width: 62px; height: 62px; border-radius: 14px; background: #d3d2cee6; display: grid; place-items: center;
+  font: 600 25px/1 "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; color: #15171d;
+}
+.tile:hover i, .tile:focus-visible i { background: #fff; }
+.tile img { width: 32px; height: 32px; }
+.tile span { max-width: 80px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12px; font-weight: 600; text-shadow: 0 0 4px #000, 0 0 10px #000; }
+.tile.add i { background: #11141ccc; border: 1px solid #ffffff2e; color: var(--chalk); }
+.tile.add:hover i { background: #1f2430; }
+.tile.add svg { width: 26px; height: 26px; }
+#dots { height: 34px; display: flex; align-items: center; gap: 7px; }
+#dots button { width: 9px; height: 9px; border-radius: 5px; background: #ffffffa8; }
+#dots button.on { width: 20px; background: #fff; }
+#search {
+  width: min(470px, 90vw); height: 52px; margin-top: 6px; display: flex; align-items: center; gap: 12px; padding: 0 16px;
+  border-radius: 11px; background: #2b2d33f2; border: 1px solid transparent;
+}
+#search:focus-within { border-color: var(--focus); }
+#search svg { width: 20px; height: 20px; stroke-width: 2; color: var(--chalk); }
+#q { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: none; font-size: 15px; }
+#q::placeholder { color: #c3c3c6; }
+dialog { border: 1px solid #3a4050; border-radius: 12px; background: var(--strip); color: inherit; padding: 20px; width: 340px; }
+dialog::backdrop { background: #000a; }
+dialog h1 { margin: 0 0 14px; font-size: 15px; font-weight: 600; }
+dialog label { display: grid; gap: 5px; margin-bottom: 12px; color: var(--muted); }
+dialog input { height: 34px; padding: 0 10px; border-radius: 7px; border: 1px solid var(--line); background: var(--field); color: var(--text); outline: 0; }
+dialog input:focus { border-color: var(--focus); }
+.buttons { display: flex; gap: 8px; margin-top: 18px; }
+.buttons span { flex: 1; }
+.buttons button { height: 32px; padding: 0 14px; border-radius: 7px; background: var(--raised); }
+.buttons button:hover { background: #2a303f; }
+#save { background: var(--focus); color: #fff; }
+#save:hover { background: #6d84fa; }
+#remove { color: var(--alert); }
+#private { max-width: 470px; margin: 40px 0 26px; text-align: center; color: #cfc9dd; line-height: 1.55; }
+#private svg { width: 54px; height: 54px; margin: 0 auto 6px; stroke-width: 1.2; color: #b39df0; }
+#private h1 { margin: 0 0 8px; font-size: 21px; font-weight: 600; color: #fff; }
+#private p { margin: 0; }
+body.private { background: #141020; }

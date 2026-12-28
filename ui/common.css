@@ -1,0 +1,25 @@
+:root {
+  color-scheme: dark;
+  --ground: #0b0d13;
+  --strip: #10131b;
+  --field: #05070c;
+  --raised: #1c202b;
+  --tab: #4a4f5b;
+  --line: #2b303d;
+  --text: #eceae4;
+  --muted: #9a9ca6;
+  --focus: #5b74f5;
+  --chalk: #e9e3d3;
+  --alert: #ff6b57;
+  font: 13px/1.4 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--ground); color: var(--text); }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { background: none; border: 0; padding: 0; cursor: default; }
+svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+/* In den Einstellungen abschaltbar; folgt außerdem der Vorgabe des Systems. */
+.still *, .still *::before, .still *::after { animation: none !important; transition: none !important; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+[hidden] { display: none !important; }

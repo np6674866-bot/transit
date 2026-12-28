@@ -1,0 +1,31 @@
+body { overflow-y: auto; }
+main { max-width: 680px; margin: 0 auto; padding: 44px 24px 64px; font-size: 14px; }
+header { display: flex; align-items: center; gap: 14px; }
+h1 { margin: 0; font-size: 26px; font-weight: 600; }
+h2 { margin: 38px 0 6px; font-size: 14px; font-weight: 600; color: var(--chalk); }
+.line { display: flex; align-items: center; justify-content: space-between; gap: 28px; min-height: 48px; padding: 9px 0; border-bottom: 1px solid var(--line); }
+.line.top { align-items: flex-start; }
+small { display: block; color: var(--muted); font-size: 12.5px; margin-top: 1px; max-width: 46ch; }
+input[type=checkbox] { appearance: none; width: 40px; height: 22px; border-radius: 11px; background: var(--tab); position: relative; margin: 0; flex: none; }
+input[type=checkbox]::after { content: ""; position: absolute; width: 16px; height: 16px; border-radius: 50%; background: #fff; top: 3px; left: 3px; transition: left .12s; }
+input[type=checkbox]:checked { background: var(--focus); }
+input[type=checkbox]:checked::after { left: 21px; }
+fieldset { border: 0; padding: 14px 0 18px; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; border-bottom: 1px solid var(--line); }
+legend { padding: 0; float: left; grid-column: 1 / -1; }
+main .scene { height: auto; padding: 0; border: 0; background: none; text-align: left; display: grid; gap: 6px; }
+main .scene:hover { background: none; }
+.scene i { display: grid; place-items: center; aspect-ratio: 16 / 10; border-radius: 8px; background: var(--ground) center / cover; box-shadow: 0 0 0 1px var(--line); color: var(--muted); }
+.scene:hover i { box-shadow: 0 0 0 1px var(--muted); }
+.scene.on i { box-shadow: 0 0 0 2px var(--focus); }
+.scene i svg { width: 26px; height: 26px; }
+select, button, textarea { border: 1px solid var(--line); background: var(--raised); border-radius: 7px; }
+select, main button { height: 34px; padding: 0 12px; flex: none; }
+main button:hover, select:hover { background: #2a303f; }
+main button:disabled { color: var(--muted); }
+.danger { color: var(--alert); }
+textarea { width: 340px; max-width: 55%; padding: 8px 10px; background: var(--field); font: 12.5px/1.5 "Cascadia Mono", Consolas, monospace; resize: vertical; }
+ul { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; max-width: 55%; }
+li { display: flex; align-items: center; gap: 4px; padding-left: 10px; background: var(--raised); border-radius: 7px; }
+main li button { height: 28px; width: 28px; padding: 4px; border: 0; }
+li.none { background: none; color: var(--muted); padding: 5px 0; }
+footer { margin-top: 40px; color: var(--muted); font-size: 12.5px; }

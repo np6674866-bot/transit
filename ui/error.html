@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<title>Nicht erreichbar</title>
+<link rel="stylesheet" href="common.css">
+<link rel="stylesheet" href="settings.css">
+<style>
+main { padding-top: 14vh; }
+#where { color: var(--chalk); font-size: 15px; margin: 8px 0 22px; overflow-wrap: anywhere; }
+ul { display: block; list-style: disc; max-width: none; margin: 0 0 26px; padding-left: 20px; line-height: 1.7; }
+li { display: list-item; background: none; padding: 0; }
+#again { background: var(--focus); color: #fff; border-color: transparent; }
+#again:hover { background: #6d84fa; }
+</style>
+<main>
+  <h1></h1>
+  <p id="where"></p>
+  <ul></ul>
+  <button id="again">Noch einmal versuchen</button>
+  <button id="http" hidden>Ohne Verschlüsselung öffnen</button>
+</main>
+<script src="common.js"></script>
+<script src="error.js"></script>
+</html>

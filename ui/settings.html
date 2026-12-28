@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<title>Einstellungen</title>
+<link rel="stylesheet" href="common.css">
+<link rel="stylesheet" href="settings.css">
+<main>
+  <header><img src="logo.png" width="44" height="44" alt=""><h1>Einstellungen</h1></header>
+
+  <section id="setup" hidden>
+    <h2>Transit auf diesem PC</h2>
+    <div class="line"><span>Standardbrowser<small id="default-info"></small></span> <button id="default"></button></div>
+    <div class="line" id="install-line"><span>Installieren<small>Legt Transit fest auf dem PC ab, mit Symbol im Startmenü und auf dem Desktop.</small></span> <button id="install">Installieren</button></div>
+    <div class="line"><span>Neue Versionen<small id="news"></small></span> <button id="news-go"></button></div>
+    <label class="line">Automatisch nach Updates suchen <input type="checkbox" id="updates"></label>
+  </section>
+
+  <h2>Suche und Start</h2>
+  <label class="line">Suchmaschine <select id="search_engine"></select></label>
+  <label class="line">Tabs vom letzten Mal wieder öffnen <input type="checkbox" id="restore_session"></label>
+
+  <h2>Werbeblocker</h2>
+  <label class="line">Werbung blockieren <input type="checkbox" id="shield"></label>
+  <label class="line">Twitch-Werbung im Stream umgehen <input type="checkbox" id="twitch"></label>
+  <label class="line">Tracker blockieren <input type="checkbox" id="tracking"></label>
+  <label class="line"><span>Cookie-Banner ausblenden<small>Kann einzelne Seiten stören.</small></span> <input type="checkbox" id="cookies"></label>
+  <label class="line"><span>Twitch-Skript automatisch aktualisieren<small>Twitch ändert seine Werbung oft. Das Skript kommt von GitHub (ryanbr/TwitchAdSolutions) und läuft auf twitch.tv mit, auch wenn du angemeldet bist.</small></span> <input type="checkbox" id="twitch_updates"></label>
+  <div class="line"><span>Filter<small id="filter-info"></small></span> <button id="update">Jetzt aktualisieren</button></div>
+  <div class="line top"><span>Seiten ohne Blocker<small>Über das Schild in der Adressleiste hinzufügen.</small></span> <ul id="exceptions"></ul></div>
+  <label class="line top"><span>Eigene Regeln<small>Eine Regel je Zeile, uBlock-Schreibweise.</small></span> <textarea id="own_rules" rows="4" spellcheck="false" placeholder="||beispiel.de/werbung^"></textarea></label>
+
+  <h2>Sicherheit</h2>
+  <label class="line"><span>Immer verschlüsselt verbinden<small>Öffnet Seiten über HTTPS. Geht das nicht, kannst du sie trotzdem öffnen.</small></span> <input type="checkbox" id="https"></label>
+  <label class="line"><span>Tracking-Anhängsel aus Links entfernen<small>Zum Beispiel „utm_source“ oder „fbclid“.</small></span> <input type="checkbox" id="clean_links"></label>
+
+  <h2>Darstellung</h2>
+  <label class="line"><span>Animationen<small>Übergänge beim Öffnen von Seiten, Tabs und Menüs.</small></span> <input type="checkbox" id="animations"></label>
+  <fieldset id="photos"><legend>Hintergrund der Startseite: Fotos</legend></fieldset>
+  <fieldset id="scenes"><legend>Gezeichnet</legend></fieldset>
+  <fieldset id="scenes-plain"><legend>Schlicht</legend></fieldset>
+  <input type="file" id="image-file" accept="image/*" hidden>
+  <label class="line">Favoriten auf der Startseite zeigen <input type="checkbox" id="show_tiles"></label>
+
+  <label class="line"><span>Lesezeichenleiste<small>Erscheint, sobald du Lesezeichen hast (Strg+Umschalt+B).</small></span> <input type="checkbox" id="bookmark_bar"></label>
+
+  <h2>Übersetzen</h2>
+  <label class="line"><span>Bei fremden Sprachen anbieten<small>Übersetzt wird auf deinem PC, der Text wird nicht verschickt. Beim Übersetzen braucht Transit kurz etwa 400 MB mehr Arbeitsspeicher und gibt ihn danach wieder frei.</small></span> <input type="checkbox" id="translate"></label>
+  <div class="line top" id="always-line"><span>Immer übersetzen</span> <ul id="always"></ul></div>
+  <div class="line" id="languages-line"><span>Sprachpakete<small id="languages"></small></span> <button id="forget">Löschen</button></div>
+
+  <h2>Tempo</h2>
+  <label class="line"><span>Vorausladen<small>Lädt Seiten schon, wenn du auf eine Kachel zeigst oder eine bekannte Adresse tippst, und bei YouTube die nächsten Videos vor dem Scrollen.</small></span> <input type="checkbox" id="preload"></label>
+  <label class="line"><span>Leistung<small>„Schnell“ braucht auf großen Seiten bis doppelt so viel Arbeitsspeicher. Gilt ab dem nächsten Start.</small></span>
+    <select id="speed"><option value="fast">Schnell</option><option value="balanced">Ausgewogen</option><option value="lean">Sparsam</option></select></label>
+
+  <h2>Arbeitsspeicher</h2>
+  <label class="line"><span>Unbenutzte Tabs entladen<small>Sie bleiben in der Leiste und laden beim Anklicken neu. Tabs mit Ton, Downloads oder angefangenen Eingaben bleiben wach.</small></span>
+    <select id="sleep_minutes"><option value="1">Nach 1 Minute</option><option value="5">Nach 5 Minuten</option><option value="15">Nach 15 Minuten</option><option value="30">Nach 30 Minuten</option><option value="0">Nie</option></select></label>
+  <label class="line"><span>Speichergrenze<small>Darüber werden Hintergrund-Tabs schon nach 2 Minuten entladen, der älteste zuerst.</small></span>
+    <select id="memory_limit"><option value="500">500 MB</option><option value="800">800 MB</option><option value="1000">1 GB</option><option value="1500">1,5 GB</option><option value="0">Keine</option></select></label>
+
+  <h2>Daten</h2>
+  <label class="line">Verlauf für Vorschläge speichern <input type="checkbox" id="history"></label>
+  <label class="line" id="passwords-line">Passwörter merken <input type="checkbox" id="passwords"></label>
+  <div class="line"><span>Browserdaten<small>Verlauf, Cookies und Zwischenspeicher. Du wirst überall abgemeldet.</small></span> <button id="clear" class="danger">Alles löschen</button></div>
+
+  <footer id="about"></footer>
+</main>
+<script src="common.js"></script>
+<script src="scenes.js"></script>
+<script src="settings.js"></script>
+</html>

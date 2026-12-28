@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<title>Neuer Tab</title>
+<link rel="stylesheet" href="common.css">
+<link rel="stylesheet" href="home.css">
+<div id="backdrop" aria-hidden="true"></div>
+<main>
+  <nav id="tiles" aria-label="Favoriten"></nav>
+  <div id="dots"></div>
+  <section id="private" hidden>
+    <span data-icon="mask"></span>
+    <h1>Privater Tab</h1>
+    <p>Transit merkt sich hier keinen Verlauf. Cookies und Anmeldungen verschwinden, sobald der letzte private Tab zu ist. Downloads bleiben. Dein Internetanbieter und die Seiten selbst sehen dich weiterhin.</p>
+  </section>
+  <form id="search">
+    <span data-icon="search"></span>
+    <input id="q" type="text" autocomplete="off" spellcheck="false" placeholder="Im Web suchen" aria-label="Im Web suchen">
+  </form>
+</main>
+<dialog id="edit">
+  <form method="dialog">
+    <h1></h1>
+    <label>Name <input id="tile-title" type="text" maxlength="60"></label>
+    <label>Adresse <input id="tile-url" type="text" spellcheck="false" placeholder="beispiel.de"></label>
+    <div class="buttons">
+      <button type="button" id="remove">Entfernen</button>
+      <span></span>
+      <button type="button" id="cancel">Abbrechen</button>
+      <button type="submit" id="save">Speichern</button>
+    </div>
+  </form>
+</dialog>
+<script src="common.js"></script>
+<script src="scenes.js"></script>
+<script src="home.js"></script>
+</html>

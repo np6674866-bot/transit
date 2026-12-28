@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "Transit-Blocker $REVISION",
+  "version": "1.0",
+  "description": "Werbeblocker von Transit, angewendet in der Engine selbst",
+  "permissions": ["declarativeNetRequest"],
+  "host_permissions": ["<all_urls>"],
+  "background": { "service_worker": "worker.js" },
+  "declarative_net_request": { "rule_resources": [{ "id": "listen", "enabled": true, "path": "rules.json" }] },
+  "content_scripts": [{ "matches": ["http://transit.localhost/bridge*"], "js": ["bridge.js"], "run_at": "document_start", "all_frames": true }],
+  "web_accessible_resources": [{ "resources": ["ersatz/*"], "matches": ["<all_urls>"] }]
+}
