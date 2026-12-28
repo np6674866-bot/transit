@@ -11,7 +11,7 @@ function Laufend { Get-Process transit -ErrorAction SilentlyContinue | Select-Ob
 
 Start-Process (Resolve-Path "$Ordner\transit.exe").Path -ArgumentList 'transit://einstellungen'
 Start-Sleep 20; Bild 'alt'
-[Windows.Forms.SendKeys]::SendWait('{TAB}{TAB}{ENTER}')   # Installieren
+[Maus]::Klick(790, 352)   # Installieren, bei 1024x768
 Start-Sleep 20; Bild 'installiert'
 $p = Laufend
 "Läuft jetzt aus: $($p.Path)"
