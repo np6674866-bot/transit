@@ -1,0 +1,14 @@
+<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Tontest</title>
+<body style="margin:0;background:#101820;color:#fff;font:20px sans-serif"><video id="v" width="100%" height="200" controls playsinline></video>
+<button id="b" style="font-size:24px;width:100%;height:100px">Vollbild</button><p id="e">bereit</p><script>
+// Zehn Minuten leiser Ton, ohne Datei erzeugt.
+const n = 8000 * 600, a = new Uint8Array(44 + n), d = new DataView(a.buffer), s = (o, t) => [...t].forEach((c, i) => a[o + i] = c.charCodeAt());
+s(0, 'RIFF'); d.setUint32(4, 36 + n, true); s(8, 'WAVEfmt '); d.setUint32(16, 16, true); d.setUint16(20, 1, true); d.setUint16(22, 1, true);
+d.setUint32(24, 8000, true); d.setUint32(28, 8000, true); d.setUint16(32, 1, true); d.setUint16(34, 8, true); s(36, 'data'); d.setUint32(40, n, true);
+for (let i = 0; i < n; i++) a[44 + i] = 128 + 20 * Math.sin(i / 3);
+v.src = URL.createObjectURL(new Blob([a], { type: 'audio/wav' }));
+if (!location.hash) v.play();
+b.onclick = () => v.requestFullscreen();
+let versteckt = 0; document.addEventListener('visibilitychange', () => { if (document.hidden) versteckt++; });
+setInterval(() => { e.textContent = 'STAND ' + v.currentTime.toFixed(0); fetch(`/stand?at=${v.currentTime.toFixed(2)}&an=${+!v.paused}&versteckt=${+document.hidden}&mal=${versteckt}`); }, 1000);
+</script></body></html>

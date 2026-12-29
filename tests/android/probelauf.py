@@ -1,5 +1,5 @@
 """Bedient Transit auf einem Android-Gerät oder Emulator und macht dabei Bilder.
-Aufruf: probelauf.py <apk>. Nur für Wegwerf-Geräte: Daten von Transit werden gelöscht."""
+Aufruf: probelauf.py <apk> [ton]. Nur für Wegwerf-Geräte: Daten von Transit werden gelöscht."""
 import base64, http.server, os, re, subprocess, sys, threading, time
 
 APP = 'app.transit.browser'
@@ -74,7 +74,14 @@ def pruefe(name, ok, mehr=''):
     print(('OK     ' if ok else 'FEHLER ') + name, mehr, flush=True)
     if not ok: fehler.append(name)
 
+staende = []     # was die Tonseite von sich meldet
+
 class Still(http.server.SimpleHTTPRequestHandler):
+    def do_GET(self):
+        if self.path.startswith('/stand?'):
+            staende.append((time.time(), dict(re.findall(r'(\w+)=([\d.]+)', self.path))))
+            self.send_response(204); self.end_headers(); return
+        super().do_GET()
     def __init__(self, *a): super().__init__(*a, directory=hier)
     def log_message(self, *a): pass
 threading.Thread(target=http.server.ThreadingHTTPServer(('0.0.0.0', 8123), Still).serve_forever, daemon=True).start()
@@ -155,8 +162,60 @@ def ablauf():
     zustand('am Ende')
     ende()
 
+def lief(sekunden):
+    """Wie viele Sekunden Ton die Seite in den letzten Sekunden abgespielt hat, und ob sie sich versteckt glaubte."""
+    letzte = [s for t, s in staende if t > time.time() - sekunden]
+    if len(letzte) < 2: return 0.0, f'{len(letzte)} Meldungen'
+    return float(letzte[-1]['at']) - float(letzte[0]['at']), f"{len(letzte)} Meldungen, zuletzt {letzte[-1]}"
+
+def spielt(name, sekunden=10):
+    time.sleep(sekunden + 1); n, mehr = lief(sekunden)
+    pruefe(name, n > sekunden * .6, f'{n:.1f} s Ton in {sekunden} s, {mehr}')
+
+def dienst(): return 'isForeground=true' in adb('shell', 'dumpsys', 'activity', 'services', f'{APP}/.Audio')
+
+def vorne(): return any(APP in l for l in adb('shell', 'dumpsys', 'activity', 'activities').splitlines() if 'ResumedActivity' in l)
+
+def ton():
+    print(adb('install', '-r', '-g', sys.argv[1], t=300).strip()); adb('shell', 'pm', 'clear', APP)
+    print('WebView:', re.findall(r'Current WebView package.*', adb('shell', 'dumpsys', 'webviewupdate'))[:1])
+    adb('shell', 'settings', 'put', 'global', 'hide_error_dialogs', '1'); adb('shell', 'settings', 'put', 'secure', 'immersive_mode_confirmations', 'confirmed')
+    adb('logcat', '-c'); time.sleep(15)
+    adb('shell', 'am', 'start', '-W', '-n', f'{APP}/.MainActivity'); warte('YouTube')
+
+    # Tab schließen, während darin etwas läuft
+    oeffne(SEITE + 'ton.html', 5); spielt('Ton spielt', 5); pid = adb('shell', 'pidof', APP).strip()
+    tippe('Tabs', 2); tippe('Tab schließen', 3, oben=True); bild('zu')
+    pruefe('Tab mit laufendem Video schließen', adb('shell', 'pidof', APP).strip() == pid and vorne(), f'Prozess {pid}')
+    time.sleep(4); pruefe('Danach ist Ruhe', lief(3)[0] == 0 and not dienst())
+    adb('shell', 'input', 'keyevent', 'KEYCODE_BACK'); time.sleep(1)
+
+    # Andere App, Bildschirm aus, Steuerung
+    oeffne(SEITE + 'ton.html', 5); pruefe('Dienst läuft', dienst())
+    adb('shell', 'input', 'keyevent', 'KEYCODE_HOME'); spielt('Ton hinter dem Startbildschirm', 20)
+    adb('shell', 'cmd', 'statusbar', 'expand-notifications'); time.sleep(3); bild('steuerung'); pruefe('Steuerung zeigt den Titel', 'Tontest' in baum())
+    adb('shell', 'cmd', 'statusbar', 'collapse'); time.sleep(1)
+    adb('shell', 'input', 'keyevent', 'KEYCODE_SLEEP'); spielt('Ton bei ausgeschaltetem Bildschirm', 30)
+    print('Bildschirm:', re.findall(r'mWakefulness=\w+', adb('shell', 'dumpsys', 'power'))[:1])
+    adb('shell', 'cmd', 'media_session', 'dispatch', 'pause'); time.sleep(5); pruefe('Pause von außen', lief(3)[0] == 0, lief(3)[1])
+    adb('shell', 'cmd', 'media_session', 'dispatch', 'play'); time.sleep(2); spielt('Weiter von außen', 6)
+    adb('shell', 'input', 'keyevent', 'KEYCODE_WAKEUP'); time.sleep(2); bild('sperre'); adb('shell', 'wm', 'dismiss-keyguard'); time.sleep(1)
+    adb('shell', 'am', 'start', '-n', f'{APP}/.MainActivity'); time.sleep(4); bild('wieder'); spielt('Ton nach der Rückkehr', 5)
+    print('Tonfokus:', re.findall(r'source:.*', adb('shell', 'dumpsys', 'audio'))[:3])
+
+    # Vollbild und dann Bildschirm aus
+    tippe('Vollbild', 3); adb('shell', 'input', 'keyevent', 'KEYCODE_SLEEP'); spielt('Vollbild bei ausgeschaltetem Bildschirm', 15)
+    adb('shell', 'input', 'keyevent', 'KEYCODE_WAKEUP'); adb('shell', 'wm', 'dismiss-keyguard'); time.sleep(2)
+    adb('shell', 'input', 'keyevent', 'KEYCODE_BACK'); time.sleep(2)
+
+    # Ohne Ton darf die Seite im Hintergrund schlafen
+    oeffne(SEITE + 'ton.html#still', 5); adb('shell', 'input', 'keyevent', 'KEYCODE_HOME'); time.sleep(8)
+    stumm = [s for t, s in staende if t > time.time() - 6 and s['an'] == '0']
+    pruefe('Ohne Ton schläft die Seite', not stumm or stumm[-1]['versteckt'] == '1', str(stumm[-1:]))
+    zustand('am Ende'); ende()
+
 try:
-    ablauf()
+    ton() if 'ton' in sys.argv[2:] else ablauf()
 except Exception:
     import traceback
     traceback.print_exc(); fehler.append('Testablauf abgebrochen'); ende()

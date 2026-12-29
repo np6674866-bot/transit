@@ -40,6 +40,8 @@ final class Tab {
     String failed;
     /** Ohne Verschlüsselung erlaubte Hosts und trotz Sperrliste erlaubte Adressen. */
     final java.util.Set<String> allowed = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    /** Rahmen der Seite, der zuletzt Ton abgespielt hat. */
+    String sounding = "";
     long used = System.currentTimeMillis();
 
     Tab(String url, boolean secret) { this.url = url; this.secret = secret; }

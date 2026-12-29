@@ -21,6 +21,16 @@ final class Pages {
         return url("error?c=" + cause + "&u=" + Uri.encode(target) + (upgraded ? "&http=1" : ""));
     }
 
+    /** Ein mitgeliefertes Skript als Text. */
+    static String script(Context context, String name) {
+        try (InputStream in = context.getAssets().open(name)) {
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            byte[] part = new byte[8192];
+            for (int n; (n = in.read(part)) > 0; ) out.write(part, 0, n);
+            return out.toString("UTF-8");
+        } catch (IOException e) { return ""; }
+    }
+
     static WebResourceResponse serve(Context context, Uri uri) {
         String path = uri.getPath() == null ? "" : uri.getPath().replaceFirst("^/", "");
         String name = path;

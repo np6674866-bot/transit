@@ -76,6 +76,7 @@ import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
+import androidx.webkit.JavaScriptReplyProxy;
 import androidx.webkit.ProfileStore;
 import androidx.webkit.UserAgentMetadata;
 import androidx.webkit.WebSettingsCompat;
@@ -123,6 +124,7 @@ public class MainActivity extends Activity {
     private View custom;
     private WebChromeClient.CustomViewCallback customDone;
     private boolean typing;
+    private boolean unseen, started;
     private ValueCallback<Uri[]> fileAnswer;
     private Consumer<Boolean> permissionAnswer;
     private String updateState = "";
@@ -204,6 +206,10 @@ public class MainActivity extends Activity {
         save();
     }
 
+    @Override protected void onStart() { super.onStart(); started = true; }
+
+    @Override protected void onStop() { super.onStop(); started = false; }
+
     private final Runnable saver = this::save;
 
     /** Android darf die App jederzeit beenden; darum nicht erst beim Verlassen sichern. */
@@ -268,11 +274,22 @@ public class MainActivity extends Activity {
     }
 
     private void build() {
-        root = new FrameLayout(this);
+        root = new FrameLayout(this) {
+            // Erfährt die Seite, dass niemand mehr hinsieht, hält sie den Ton an. Solange welcher
+            // läuft, bleibt sie darum im Glauben, sichtbar zu sein.
+            @Override public void dispatchWindowVisibilityChanged(int how) {
+                unseen = how != View.VISIBLE;
+                if (unseen && active != null && Audio.playing(active) && store.on("background_audio", true)) return;
+                super.dispatchWindowVisibilityChanged(how);
+            }
+        };
         root.setBackgroundColor(GROUND);
         body = new LinearLayout(this);
         body.setOrientation(LinearLayout.VERTICAL);
         pageArea = new FrameLayout(this);
+        // Verschwindet eine Seite, fällt der Fokus hierher und nicht in die Adressleiste.
+        pageArea.setFocusableInTouchMode(true);
+        pageArea.setDefaultFocusHighlightEnabled(false);
         body.addView(pageArea, new LinearLayout.LayoutParams(-1, 0, 1));
 
         hintBox = new LinearLayout(this);
@@ -357,6 +374,7 @@ public class MainActivity extends Activity {
                 return WindowInsets.CONSUMED;
             }
             body.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(), insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
+            if (tabSheet != null) tabSheet.setPadding(body.getPaddingLeft(), body.getPaddingTop(), body.getPaddingRight(), body.getPaddingBottom());
             return insets.consumeSystemWindowInsets();
         });
         setContentView(root);
@@ -373,7 +391,7 @@ public class MainActivity extends Activity {
     private void focusAddress(boolean on) {
         typing = on;
         if (on) {
-            String url = active.address();
+            String url = active == null ? "" : active.address();
             address.setText(Pages.internal(url) ? "" : url);
             address.selectAll();
         } else {
@@ -451,7 +469,7 @@ public class MainActivity extends Activity {
     private void show(Tab tab) {
         if (active != null && active != tab && active.view != null) {
             active.used = System.currentTimeMillis();
-            if (tabSheet == null) photograph(active, null);
+            if (tabSheet == null && tabs.contains(active)) photograph(active, null);
             active.view.onPause();
             pageArea.removeView(active.view);
         }
@@ -476,6 +494,7 @@ public class MainActivity extends Activity {
             Bundle b = new Bundle();
             if (tab.view.saveState(b) != null) tab.saved = b;
         }
+        Audio.drop(tab);
         pageArea.removeView(tab.view);
         tab.view.stopLoading();
         tab.view.destroy();
@@ -499,19 +518,24 @@ public class MainActivity extends Activity {
         if (i < 0) return;
         if (isApp()) { finishAndRemoveTask(); return; }
         tabs.remove(tab);
-        tidyPictures();
-        boolean was = tab == active;
-        if (was) active = null;
+        // Erst den nächsten Tab zeigen, dann den alten auflösen: So gibt es immer einen offenen.
+        if (tab == active) {
+            if (custom != null) leaveFullscreen();
+            if (tabs.isEmpty()) newTab(Pages.url("home"), false);
+            else {
+                Tab next = null;
+                for (Tab t : tabs) if (t.id == tab.opener) next = t;
+                if (next == null) for (Tab t : tabs) if (t.secret == tab.secret) next = t;
+                show(next != null ? next : tabs.get(Math.min(i, tabs.size() - 1)));
+            }
+        }
         unload(tab, false);
+        tidyPictures();
         boolean secrets = false;
         for (Tab t : tabs) secrets |= t.secret;
         if (tab.secret && !secrets) dropPrivateData();
-        if (tabs.isEmpty()) { newTab(Pages.url("home"), false); return; }
-        if (!was) { refresh(); saveSoon(); return; }
-        Tab next = null;
-        for (Tab t : tabs) if (t.id == tab.opener) next = t;
-        if (next == null) for (Tab t : tabs) if (t.secret == tab.secret) next = t;
-        show(next != null ? next : tabs.get(Math.min(i, tabs.size() - 1)));
+        refresh();
+        saveSoon();
     }
 
     private void dropPrivateData() {
@@ -594,6 +618,7 @@ public class MainActivity extends Activity {
         // Nachrichten der Seiten. Befehle nimmt `message` nur von unseren eigenen an.
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
             WebViewCompat.addWebMessageListener(view, "ipc", Set.of("*"), (v, m, origin, frame, reply) -> {
+                if (m.getData() != null && m.getData().startsWith("{\"t\":\"ton\"")) { sound(tab, m.getData(), reply); return; }
                 if (frame && m.getData() != null) message(tab, m.getData(), Pages.ORIGIN.equals(origin.toString()));
             });
         }
@@ -601,8 +626,9 @@ public class MainActivity extends Activity {
             // Das Objekt von Android verträgt es nicht, wenn man seine Funktion einzeln aufhebt.
             String shim = "(()=>{const i=window.ipc;if(!i)return;const p=i.postMessage.bind(i);"
                 + "Object.defineProperty(window,'ipc',{value:Object.freeze({postMessage:p}),configurable:true})})();\n";
+            if (soundScript == null) soundScript = Pages.script(this, "ton.js");
             String base = Kern.base();
-            WebViewCompat.addDocumentStartJavaScript(view, shim + (base == null ? "" : base), Set.of("*"));
+            WebViewCompat.addDocumentStartJavaScript(view, soundScript + shim + (base == null ? "" : base), Set.of("*"));
             for (String[] site : SITES) {
                 String script = Kern.site(site[0]);
                 if (script != null) WebViewCompat.addDocumentStartJavaScript(view, script, Set.of(site[1]));
@@ -634,6 +660,38 @@ public class MainActivity extends Activity {
                 };
                 if (script != null) tab.view.evaluateJavascript(script, null);
             }
+        } catch (JSONException ignored) { }
+    }
+
+    private static String soundScript;
+
+    /** Eine Seite meldet, dass etwas mit Ton spielt oder pausiert. */
+    private void sound(Tab tab, String text, JavaScriptReplyProxy reply) {
+        if (tab.view == null || isDestroyed()) return;
+        try {
+            JSONObject m = new JSONObject(text);
+            boolean on = m.optBoolean("on");
+            String id = m.optString("id");
+            // Jeder Rahmen der Seite meldet für sich; eine Pause zählt nur von dem, der gespielt hat.
+            if (!on && !id.equals(tab.sounding)) return;
+            if (m.optBoolean("gone")) { Audio.drop(tab); return; }
+            tab.sounding = id;
+            Audio.Sound s = new Audio.Sound();
+            s.owner = tab;
+            s.playing = on;
+            // Was in einem privaten Tab läuft, geht den Sperrbildschirm nichts an.
+            s.title = tab.secret ? "Privater Tab" : m.optString("title").isBlank() ? tab.name() : m.optString("title");
+            s.by = tab.secret ? "" : m.optString("by").isBlank() ? Store.shorten(tab.url).replaceFirst("/.*", "") : m.optString("by");
+            s.icon = tab.secret ? null : tab.icon;
+            s.length = m.optDouble("len", 0);
+            s.at = m.optDouble("at", 0);
+            s.rate = (float) m.optDouble("rate", 1);
+            s.open = isApp() ? new Intent(getIntent()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                : new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            s.command = what -> { if (tab.view != null) reply.postMessage(what); };
+            // Spielt lange nichts mehr, darf die Seite schlafen.
+            s.idle = () -> { if (unseen && tab == active && !isDestroyed()) root.dispatchWindowVisibilityChanged(View.GONE); };
+            Audio.report(this, s);
         } catch (JSONException ignored) { }
     }
 
@@ -780,6 +838,7 @@ public class MainActivity extends Activity {
         }
 
         @Override public void onPageStarted(WebView view, String url, Bitmap icon) {
+            Audio.drop(tab);
             tab.blocked.set(0);
             tab.loading = true;
             tab.progress = 5;
@@ -836,6 +895,7 @@ public class MainActivity extends Activity {
 
         @Override public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
             // Die Seite ist abgestürzt oder Android brauchte den Speicher: neu laden statt mit abzustürzen.
+            Audio.drop(tab);
             pageArea.removeView(view);
             view.destroy();
             tab.view = null;
@@ -1045,6 +1105,8 @@ public class MainActivity extends Activity {
     @Override public void onPictureInPictureModeChanged(boolean on, Configuration c) {
         super.onPictureInPictureModeChanged(on, c);
         if (!on && custom != null) bars(false);
+        // Mini-Player weggewischt: Dann soll auch der Ton aufhören.
+        if (!on && !started && active != null) Audio.halt(active);
     }
 
     @Override public void onBackPressed() { back(); }
