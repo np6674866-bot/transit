@@ -78,6 +78,7 @@ def tippe(text, warte=1.5, oben=False):
     while not (p := finde(text, oben=oben)) and time.time() < bis: time.sleep(1)
     if not p:
         fehler.append(f'nicht gefunden: {text}')
+        print('Nicht gefunden:', text, 'im Baum:', re.findall(r'(?:text|content-desc)="([^"]+)"', baum())[:30], flush=True)
         return False
     adb('shell', 'input', 'tap', str(p[0]), str(p[1]))
     time.sleep(warte)
@@ -229,7 +230,10 @@ def ton():
     print('Tonfokus:', re.findall(r'source:.*', adb('shell', 'dumpsys', 'audio'))[:3])
 
     # Vollbild und dann Bildschirm aus
-    tippe('Vollbild', 3); adb('shell', 'input', 'keyevent', 'KEYCODE_SLEEP'); spielt('Vollbild bei ausgeschaltetem Bildschirm', 15)
+    breite, hoehe = map(int, re.findall(r'(\d+)x(\d+)', adb('shell', 'wm', 'size'))[-1])
+    adb('shell', 'input', 'tap', str(breite // 2), str(hoehe // 2)); time.sleep(4); bild('voll')
+    pruefe('Video im Vollbild', neueste()[-1]['voll'] == '1')
+    adb('shell', 'input', 'keyevent', 'KEYCODE_SLEEP'); spielt('Vollbild bei ausgeschaltetem Bildschirm', 15)
     adb('shell', 'input', 'keyevent', 'KEYCODE_WAKEUP'); adb('shell', 'wm', 'dismiss-keyguard'); time.sleep(2)
     adb('shell', 'input', 'keyevent', 'KEYCODE_BACK'); time.sleep(2)
 

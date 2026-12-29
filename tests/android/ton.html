@@ -1,5 +1,5 @@
 <!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Tontest</title>
-<body style="margin:0;background:#101820;color:#fff;font:20px sans-serif"><video id="v" width="100%" height="200" playsinline></video>
+<body style="margin:0;min-height:100vh;background:#101820;color:#fff;font:20px sans-serif"><video id="v" width="100%" height="200" playsinline></video>
 <button id="b" style="font-size:24px;width:100%;height:100px">Vollbild</button><p id="e">bereit</p><script>
 // Zehn Minuten leiser Ton, ohne Datei erzeugt.
 const n = 8000 * 600, a = new Uint8Array(44 + n), d = new DataView(a.buffer), s = (o, t) => [...t].forEach((c, i) => a[o + i] = c.charCodeAt());
@@ -8,7 +8,7 @@ d.setUint32(24, 8000, true); d.setUint32(28, 8000, true); d.setUint16(32, 1, tru
 for (let i = 0; i < n; i++) a[44 + i] = 128 + 20 * Math.sin(i / 3);
 v.src = URL.createObjectURL(new Blob([a], { type: 'audio/wav' }));
 if (!location.hash) v.play();
-b.onclick = () => v.requestFullscreen();
+document.onclick = () => v.requestFullscreen();   // irgendwo tippen genügt
 const wer = Math.random().toString().slice(2, 8); let versteckt = 0; document.addEventListener('visibilitychange', () => { if (document.hidden) versteckt++; });
-setInterval(() => { fetch(`/stand?wer=${wer}&at=${v.currentTime.toFixed(2)}&an=${+!v.paused}&versteckt=${+document.hidden}&mal=${versteckt}`); }, 1000);
+setInterval(() => { fetch(`/stand?wer=${wer}&at=${v.currentTime.toFixed(2)}&an=${+!v.paused}&versteckt=${+document.hidden}&mal=${versteckt}&voll=${+!!document.fullscreenElement}`); }, 1000);
 </script></body></html>
