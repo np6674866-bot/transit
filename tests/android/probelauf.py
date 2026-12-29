@@ -63,11 +63,14 @@ def starte():
     """Startet Transit. Beim frischen Emulator starten sich die Google-Play-Dienste oft noch einmal neu, und Android
     beendet dabei alle Apps, die sie benutzen. Nur dann gibt es einen zweiten Versuch."""
     for _ in range(3):
-        print(adb('shell', 'am', 'start', '-W', '-n', f'{APP}/.MainActivity').strip()); time.sleep(10)
-        if adb('shell', 'pidof', APP).strip(): return
+        print(adb('shell', 'am', 'start', '-W', '-n', f'{APP}/.MainActivity').strip()); time.sleep(8)
+        x = warte('YouTube', 'Wikipedia', sekunden=45)
+        if adb('shell', 'pidof', APP).strip(): return x
         grund = [l for l in adb('logcat', '-d').splitlines() if f':{APP}/' in l and 'in dying proc com.google.android.gms' in l]
-        if not grund: return
+        if not grund: return x
         print('Neustart wegen der Play-Dienste:', grund[-1][:200], flush=True)
+        adb('logcat', '-c')
+    return x
 
 def tippe(text, warte=1.5, oben=False):
     p = finde(text, oben=oben)
@@ -114,8 +117,8 @@ def ablauf():
     adb('shell', 'settings', 'put', 'secure', 'immersive_mode_confirmations', 'confirmed')
     adb('shell', 'settings', 'put', 'global', 'hide_error_dialogs', '1')     # der Emulator selbst hängt manchmal
     adb('logcat', '-c'); time.sleep(20)
-    starte()
-    bild('start'); x = warte('YouTube', 'Wikipedia', sekunden=45); zustand('nach dem Start')
+    x = starte()
+    bild('start'); zustand('nach dem Start')
     pruefe('Startseite mit Kacheln', 'YouTube' in x and 'Wikipedia' in x)
 
     oeffne(SEITE + 'blocker.html', 9); x = warte('ERGEBNIS'); bild('blocker'); zustand('nach dem Link')
@@ -200,7 +203,7 @@ def ton():
     print('WebView:', re.findall(r'Current WebView package.*', adb('shell', 'dumpsys', 'webviewupdate'))[:1])
     adb('shell', 'settings', 'put', 'global', 'hide_error_dialogs', '1'); adb('shell', 'settings', 'put', 'secure', 'immersive_mode_confirmations', 'confirmed')
     adb('logcat', '-c'); time.sleep(15)
-    starte(); warte('YouTube')
+    starte()
 
     # Tab schließen, während darin etwas läuft
     oeffne(SEITE + 'ton.html', 5); spielt('Ton spielt', 5); pid = adb('shell', 'pidof', APP).strip()
