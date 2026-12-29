@@ -73,7 +73,9 @@ def starte():
     return x
 
 def tippe(text, warte=1.5, oben=False):
-    p = finde(text, oben=oben)
+    # Knöpfe in Webseiten meldet Android oft erst Sekunden, nachdem sie zu sehen sind.
+    bis = time.time() + 15
+    while not (p := finde(text, oben=oben)) and time.time() < bis: time.sleep(1)
     if not p:
         fehler.append(f'nicht gefunden: {text}')
         return False
