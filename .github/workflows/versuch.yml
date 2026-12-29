@@ -1,0 +1,45 @@
+# Baut den aktuellen Stand und lässt ein Skript aus tests/windows auf einem echten Windows laufen.
+name: Versuch auf Windows
+on:
+  workflow_dispatch:
+    inputs:
+      skript: { description: Name ohne Endung, required: true, default: ruhe }
+      lauf: { description: Bau aus diesem früheren Lauf nehmen, required: false }
+permissions:
+  contents: read
+  actions: read
+jobs:
+  bauen:
+    if: inputs.lauf == ''
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: windows-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+      - run: sudo apt-get update && sudo apt-get install -y mingw-w64
+      - run: rustup toolchain install
+      - run: tools/package-windows.sh
+      - uses: actions/upload-artifact@v4
+        with: { name: Transit-Windows, path: dist/Transit-Windows.zip }
+  versuch:
+    needs: bauen
+    if: ${{ !cancelled() && needs.bauen.result != 'failure' }}
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: Transit-Windows
+          run-id: ${{ inputs.lauf || github.run_id }}
+          github-token: ${{ github.token }}
+      - shell: pwsh
+        env: { SKRIPT: '${{ inputs.skript }}' }
+        run: |
+          if ($env:SKRIPT -notmatch '^[a-z]+$') { throw 'Name' }
+          Expand-Archive Transit-Windows.zip .
+          & "tests\windows\$env:SKRIPT.ps1" Transit

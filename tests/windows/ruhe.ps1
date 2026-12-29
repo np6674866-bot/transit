@@ -1,0 +1,22 @@
+# Lässt Tabs einschlafen und weckt sie wieder. Aufruf: ruhe.ps1 <Ordner mit transit.exe>
+param([string]$Ordner)
+$ErrorActionPreference = 'Stop'
+. "$PSScriptRoot\hilfen.ps1"
+$exe = (Resolve-Path "$Ordner\transit.exe").Path
+$env:TRANSIT_PROFILE = "$PWD\profil"; $env:TRANSIT_PROTOKOLL = '1'
+New-Item -ItemType Directory -Force profil | Out-Null
+'{"updates":false,"sleep_minutes":2,"memory_limit":0,"translate":false}' | Set-Content -Encoding ascii profil\settings.json
+$server = Start-Process python -ArgumentList '-m', 'http.server', '8123', '--bind', '127.0.0.1', '--directory', "`"$PSScriptRoot`"" -PassThru -WindowStyle Hidden
+$p = Start-Process $exe -PassThru -RedirectStandardError protokoll.txt
+Start-Sleep 12
+foreach ($a in 'https://www.netflix.com/browse', 'http://localhost:8123/english.html', 'transit://start') { Start-Process $exe -ArgumentList $a -Wait; Start-Sleep 9 }
+Bild 'offen'
+# Reihenfolge: Start, Netflix, Testseite, Start. Nach 1 Minute angehalten, nach 2 entladen.
+Start-Sleep 165; Bild 'schlafend'
+Add-Content protokoll.txt '' -ErrorAction SilentlyContinue
+[Maus]::Klick(300, 25); Start-Sleep 1; Bild 'netflix1'; Start-Sleep 14; Bild 'netflix15'
+[Maus]::Klick(500, 25); Start-Sleep 6; Bild 'testseite6'
+[Maus]::Klick(80, 25); Start-Sleep 3
+[Maus]::Klick(300, 25); Start-Sleep 5; Bild 'netflix-wieder'
+Stop-Process $p, $server -ErrorAction SilentlyContinue; Start-Sleep 1
+'--- Protokoll'; Get-Content protokoll.txt | Select-Object -Last 160

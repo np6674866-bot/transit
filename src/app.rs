@@ -23,7 +23,7 @@ use crate::{
     platform::{self, Shortcut},
     profile::{self, Profile, Tile},
     shield::{Shield, Verdict, host_of, site_of},
-    translate, update,
+    protocol, translate, update,
 };
 
 const BAR_HEIGHT: f64 = 84.0;
@@ -430,6 +430,7 @@ impl App {
     }
 
     pub fn tick(&mut self) {
+        protocol!("tick waking={:?} cover={:?}", self.waking.map(|w| w.0), self.cover_for.map(|c| c.0));
         if self.notice.as_ref().is_some_and(|n| n.until <= Instant::now()) {
             self.notice = None;
             self.dirty = true;
@@ -478,6 +479,7 @@ impl App {
             let busy = tab.playing || tab.mini || (tab.loading && !tab.painted) || downloads.busy(tab.id);
             if !busy && tab.used.elapsed() > Duration::from_secs(60) {
                 platform::suspend(view);
+                protocol!("angehalten {}", tab.id);
                 tab.suspended = true;
             }
         }
@@ -528,6 +530,7 @@ impl App {
         ready.sort();
         ready.truncate(count);
         for (_, id) in &ready {
+            protocol!("entladen {id}");
             if let Some(tab) = self.tab(*id) {
                 tab.pending = Some(tab.shared.url());
                 tab.scripts = platform::Scripts::default();
@@ -648,6 +651,9 @@ impl App {
     }
 
     fn select(&mut self, id: u32) {
+        protocol!("select {id} (aktiv {}) schläft={:?} bild={} cover_ready={}", self.active,
+            self.tabs.iter().find(|t| t.id == id).map(|t| t.view.is_none()),
+            pages::SNAPSHOTS.lock().unwrap().contains_key(&id), self.cover_ready);
         if self.index(id).is_none() {
             return;
         }
@@ -683,6 +689,7 @@ impl App {
 
     /// Bringt den aktiven Tab auf den Bildschirm.
     fn reveal(&mut self, id: u32) {
+        protocol!("reveal {id} (aktiv {})", self.active);
         if id != self.active {
             return;
         }
@@ -733,6 +740,7 @@ impl App {
 
     /// Blendet einen verlassenen Tab endgültig aus.
     fn retire(&mut self, id: u32) {
+        protocol!("retire {id}");
         self.leaving.retain(|l| l.0 != id);
         if id != self.active
             && let Some(view) = self.tab(id).and_then(|t| t.view.as_ref())
@@ -753,6 +761,7 @@ impl App {
     }
 
     fn show_cover(&mut self, id: u32) {
+        protocol!("show_cover {id} waking={:?}", self.waking.map(|w| w.0));
         if self.waking.take().is_none_or(|w| w.0 != id) || id != self.active {
             return;
         }
@@ -794,6 +803,7 @@ impl App {
 
     /// Legt die Ansicht eines Tabs an, falls nötig, und lädt seine Adresse.
     fn wake(&mut self, id: u32) {
+        protocol!("wake {id}");
         if let Some(tab) = self.tab(id).filter(|t| t.view.is_none()) {
             let (shared, scripts, private) = (tab.shared.clone(), tab.scripts.clone(), tab.private);
             match self.build_page(id, shared, scripts, private) {
@@ -816,6 +826,7 @@ impl App {
     }
 
     fn load_pending(&mut self, id: u32) {
+        protocol!("load_pending {id} offen={:?}", self.tab(id).map(|t| (t.view.is_some(), t.pending.is_some())));
         let ready = (self.shield.is_ready() && self.rules_ready) || !self.profile.settings.shield;
         let shield = self.shield.clone();
         let tone = self.tab(id).and_then(|t| t.pending.clone()).map(|url| self.tone(&url));
@@ -1305,6 +1316,7 @@ impl App {
                 }
             }
             Ev::Started(id, url) => {
+                protocol!("started {id}");
                 self.rested = false;
                 if let Some(tab) = self.tab(id) {
                     tab.begin_loading();
@@ -1326,6 +1338,7 @@ impl App {
                 }
             }
             Ev::Finished(id, url) => {
+                protocol!("finished {id}");
                 if let Some(tab) = self.tab(id) {
                     if tab.restarted.take().is_some_and(|target| target != url) {
                         return; // Ende der abgebrochenen Navigation, die neue läuft schon
@@ -1351,6 +1364,7 @@ impl App {
                 self.dirty |= id == self.active;
             }
             Ev::Prepare(id, url) => {
+                protocol!("prepare {id}");
                 if let Some(tab) = self.tab(id) {
                     tab.restarted = Some(url.clone());
                     tab.pending = Some(url);
@@ -1424,6 +1438,7 @@ impl App {
                 }
             }
             Ev::Failed(id, url, cause) => {
+                protocol!("failed {id} {cause}");
                 let Some(tab) = self.tab(id) else { return };
                 let upgraded = url.starts_with("https://") && !tab.shared.may_upgrade(&url);
                 let page = pages::error(&url, cause) + if upgraded { "&http=1" } else { "" };
@@ -1997,6 +2012,7 @@ impl App {
                     let _ = view.set_background_color((r, g, b, 255));
                 }
                 if kind == "painted" {
+                    protocol!("painted {id}");
                     tab.painted = true;
                     tab.shared.upgrade_worked(&url);
                     self.dirty = true;

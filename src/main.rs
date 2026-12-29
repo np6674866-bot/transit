@@ -15,9 +15,21 @@ mod shield;
 mod translate;
 mod update;
 
+/// Schreibt mit, was mit den Tabs geschieht, wenn `TRANSIT_PROTOKOLL` gesetzt ist. Ohne Adressen.
+#[macro_export]
+macro_rules! protocol {
+    ($($text:tt)*) => {
+        if *$crate::PROTOCOL {
+            eprintln!("{:>9.3} {}", $crate::BEGAN.elapsed().as_secs_f64(), format!($($text)*));
+        }
+    };
+}
+pub static PROTOCOL: LazyLock<bool> = LazyLock::new(|| std::env::var_os("TRANSIT_PROTOKOLL").is_some());
+pub static BEGAN: LazyLock<Instant> = LazyLock::new(Instant::now);
+
 use std::{
     collections::{HashMap, HashSet},
-    sync::{Mutex, atomic::{AtomicBool, AtomicU32}},
+    sync::{LazyLock, Mutex, atomic::{AtomicBool, AtomicU32}},
     time::{Duration, Instant},
 };
 
