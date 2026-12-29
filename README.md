@@ -28,6 +28,7 @@ Neue Versionen lädt Transit im Hintergrund und tauscht sie beim nächsten Beend
 | Taste | Wirkung |
 | --- | --- |
 | Strg+T / Strg+W | Tab öffnen / schließen |
+| Strg+N | Neues Fenster |
 | Strg+Umschalt+T | Geschlossenen Tab wieder öffnen |
 | Strg+Umschalt+N | Neuer privater Tab |
 | Strg+Umschalt+A | Offene Tabs durchsuchen |
@@ -62,6 +63,19 @@ kommt auch, wenn du bei Claude `@bildschirm` tippst. Von allein sieht Claude nic
 abgeschickt wird erst, wenn du es tust. Claude kann die Seite nicht selbst bedienen
 wie die Chrome-Erweiterung: WebView2 bietet deren Seitenleisten-Schnittstelle nicht an.
 
+## Mehrere Fenster
+
+Zieh einen Tab aus der Leiste heraus, und er bekommt ein eigenes Fenster. Die Seite läuft dabei
+weiter, auch ein Video. Zurück geht es, indem du den Tab auf die Leiste des anderen Fensters
+ziehst, oder über Rechtsklick auf den Tab. Alle offenen Fenster kommen beim nächsten Start wieder.
+
+## Websites als Apps
+
+*Menü → Als App ablegen* macht aus einer Website ein eigenes Programm: eigenes Fenster ohne Tabs
+und Adressleiste, eigenes Symbol auf dem Desktop, im Startmenü und in der Taskleiste. Name und
+Symbol kommen von der Website. Links zu anderen Seiten öffnen sich im normalen Browser.
+Entfernen lässt sie sich über ihr Menü oder unter *Einstellungen → Apps*.
+
 ## Übersetzen
 
 Ist eine Seite nicht auf Deutsch, erscheint in der Adressleiste ein Übersetzen-Knopf. Transit
@@ -91,7 +105,7 @@ Läuft auf einer Seite ein Video, holt der Knopf in der Adressleiste es in ein k
 ## Arbeitsspeicher
 
 Tabs, die länger nicht zu sehen waren (Standard: 15 Minuten), werden entladen. Beim Anklicken
-erscheint sofort ihr letztes Bild, dahinter lädt die Seite neu. Ausgenommen sind Tabs mit Ton, Downloads oder angefangenen Eingaben. Einstellbar
+laden sie neu. Ausgenommen sind Tabs mit Ton, Downloads oder angefangenen Eingaben. Einstellbar
 unter *Einstellungen → Arbeitsspeicher*, dort steht auch die Speichergrenze (Standard: 1 GB), ab der
 Hintergrund-Tabs schon nach 2 Minuten entladen werden. *Menü → Speicher freigeben* zeigt den
 Verbrauch und entlädt sofort. Verdeckte Tabs werden nach einer Minute angehalten, und nach
@@ -155,6 +169,8 @@ tools/update-assets.sh                     # eingebaute Listen erneuern
 | `src/app.rs` | Fenster, Tabs, Ereignisse |
 | `src/shield.rs`, `src/lists.rs` | Werbeblocker und Listen |
 | `src/rules.rs`, `ui/blocker/` | Blocker als Regelwerk der Engine |
+| `src/app/windows.rs` | Mehrere Fenster, Tabs umziehen |
+| `src/apps.rs`, `src/app/webapps.rs` | Websites als Apps |
 | `src/translate.rs`, `src/translate-page.js`, `ui/translator*.js` | Übersetzer |
 | `src/update.rs`, `.github/workflows/release.yml` | Neue Versionen |
 | `src/platform/setup.rs` | Installation und Standardbrowser |

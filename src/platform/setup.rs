@@ -10,12 +10,19 @@ use std::{
     time::{Duration, Instant},
 };
 
-use tao::event_loop::EventLoopProxy;
+use tao::{
+    event_loop::EventLoopProxy,
+    platform::windows::{IconExtWindows, WindowExtWindows},
+    window::{Icon, Window},
+};
 use windows::{
     Win32::{
-        Foundation::{CloseHandle, ERROR_ALREADY_EXISTS, GetLastError},
+        Foundation::{CloseHandle, HWND, ERROR_ALREADY_EXISTS, GetLastError},
         System::{
-            Com::{CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx, IPersistFile},
+            Com::{
+                CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx, IPersistFile,
+                StructuredStorage::PROPVARIANT,
+            },
             Registry::{
                 HKEY_CURRENT_USER, REG_DWORD, REG_SZ, RegDeleteKeyValueW, RegDeleteTreeW, RegSetKeyValueW,
             },
@@ -24,8 +31,13 @@ use windows::{
                 WaitForSingleObject,
             },
         },
+        Storage::EnhancedStorage::{
+            PKEY_AppUserModel_ID, PKEY_AppUserModel_RelaunchCommand, PKEY_AppUserModel_RelaunchDisplayNameResource,
+            PKEY_AppUserModel_RelaunchIconResource,
+        },
         UI::{
             Shell::{
+                PropertiesSystem::{IPropertyStore, SHGetPropertyStoreForWindow},
                 ASSOCF_NONE, ASSOCSTR_PROGID, AssocQueryStringW, IShellLinkW, SHCNE_ASSOCCHANGED, SHCNF_IDLIST,
                 SHChangeNotify, ShellExecuteW, ShellLink,
             },
@@ -38,7 +50,7 @@ use windows::{
     core::{HSTRING, Interface, PCWSTR, PWSTR, w},
 };
 
-use crate::Ev;
+use crate::{Ev, apps::{WebApp, icon_file}};
 
 const PROG_ID: &str = "TransitHTML";
 const CLIENT: &str = r"Software\Clients\StartMenuInternet\Transit";
@@ -167,7 +179,7 @@ pub fn install() -> Result<PathBuf, String> {
     register(&exe).map_err(|e| e.message())?;
     remove_predecessor();
     for link in shortcuts() {
-        let _ = shortcut(&exe, &link);
+        let _ = shortcut(&exe, &link, None);
     }
     Ok(exe)
 }
@@ -243,7 +255,7 @@ pub fn refresh_install() {
     }
 }
 
-fn shortcut(exe: &Path, link: &Path) -> windows::core::Result<()> {
+fn shortcut(exe: &Path, link: &Path, app: Option<&WebApp>) -> windows::core::Result<()> {
     unsafe {
         let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
         let shell: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
@@ -252,8 +264,69 @@ fn shortcut(exe: &Path, link: &Path) -> windows::core::Result<()> {
         if let Some(dir) = exe.parent() {
             shell.SetWorkingDirectory(&HSTRING::from(dir))?;
         }
+        if let Some(app) = app {
+            shell.SetArguments(&HSTRING::from(format!("--app={}", app.id)))?;
+            shell.SetDescription(&HSTRING::from(app.url.as_str()))?;
+            let icon = icon_file(&app.id);
+            if icon.exists() {
+                shell.SetIconLocation(&HSTRING::from(icon.as_path()), 0)?;
+            }
+            // Dieselbe Kennung wie das Fenster: So gehört beides in der Taskleiste zusammen.
+            let store: IPropertyStore = shell.cast()?;
+            store.SetValue(&PKEY_AppUserModel_ID, &PROPVARIANT::from(app_model(app).as_str()))?;
+            store.Commit()?;
+        }
         shell.cast::<IPersistFile>()?.Save(&HSTRING::from(link), true)
     }
+}
+
+// --- Websites als Apps ----------------------------------------------------------------------
+
+fn app_model(app: &WebApp) -> String {
+    format!("Transit.App.{}", app.id)
+}
+
+pub fn app_icon(app: &WebApp) -> Option<Icon> {
+    Icon::from_path(icon_file(&app.id), None).ok()
+}
+
+/// Gibt dem Fenster einer App einen eigenen Platz in der Taskleiste, der sich auch anheften lässt.
+pub fn mark_app_window(window: &Window, app: &WebApp) {
+    let result = std::env::current_exe().map_err(windows::core::Error::from).and_then(|exe| unsafe {
+        let store: IPropertyStore = SHGetPropertyStoreForWindow(HWND(window.hwnd() as _))?;
+        let icon = icon_file(&app.id);
+        let icon = if icon.exists() { icon.display().to_string() } else { format!("{},0", exe.display()) };
+        for (key, text) in [
+            (&PKEY_AppUserModel_RelaunchCommand, format!("\"{}\" --app={}", exe.display(), app.id)),
+            (&PKEY_AppUserModel_RelaunchDisplayNameResource, app.name.clone()),
+            (&PKEY_AppUserModel_RelaunchIconResource, icon),
+            (&PKEY_AppUserModel_ID, app_model(app)),
+        ] {
+            store.SetValue(key, &PROPVARIANT::from(text.as_str()))?;
+        }
+        Ok(())
+    });
+    if let Err(e) = result {
+        eprintln!("Taskleiste: {e}");
+    }
+}
+
+/// Legt eine App ins Startmenü und auf den Desktop. Transit wird dafür fest installiert, denn die
+/// Verknüpfungen brauchen ein Programm, das nicht mehr umzieht.
+pub fn create_app_links(app: &WebApp) -> Result<Vec<PathBuf>, String> {
+    let exe = install()?;
+    let mut made = Vec::new();
+    for folder in shortcuts().filter_map(|l| l.parent().map(Path::to_path_buf)) {
+        // Nie eine fremde Verknüpfung gleichen Namens überschreiben.
+        let names = [app.name.clone(), format!("{} (Transit)", app.name), format!("{} {}", app.name, app.id)];
+        let free = names.iter().map(|n| folder.join(format!("{n}.lnk"))).find(|l| !l.exists());
+        let Some(link) = free else { continue };
+        match shortcut(&exe, &link, Some(app)) {
+            Ok(()) => made.push(link),
+            Err(e) => eprintln!("{}: {e}", link.display()),
+        }
+    }
+    if made.is_empty() { Err("keine Verknüpfung möglich".into()) } else { Ok(made) }
 }
 
 /// Öffnet Transit gerade Links aus anderen Programmen?
@@ -297,7 +370,8 @@ pub fn uninstall(dir: &Path) {
         let _ = RegDeleteKeyValueW(HKEY_CURRENT_USER, w!(r"Software\RegisteredApplications"), w!("Transit"));
         SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, None, None);
     }
-    for link in shortcuts() {
+    let apps: Vec<WebApp> = fs::read(dir.join("apps.json")).ok().and_then(|t| serde_json::from_slice(&t).ok()).unwrap_or_default();
+    for link in shortcuts().chain(apps.into_iter().flat_map(|a| a.links)) {
         let _ = fs::remove_file(link);
     }
     if !is_installed() {

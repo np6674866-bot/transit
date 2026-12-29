@@ -1,5 +1,8 @@
 //! Fenster, Tabs und die Reaktion auf alles, was darin passiert.
 
+mod webapps;
+mod windows;
+
 use std::{
     collections::HashSet,
     sync::{Arc, atomic::Ordering, mpsc},
@@ -11,13 +14,14 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use tao::{
     dpi::{LogicalPosition, LogicalSize},
-    event_loop::{EventLoop, EventLoopProxy},
+    event_loop::{EventLoopProxy, EventLoopWindowTarget},
     window::{Fullscreen, Icon, Window, WindowBuilder},
 };
 use wry::{NewWindowResponse, PageLoadEvent, Rect, WebContext, WebView, WebViewBuilder};
 
 use crate::{
     Ev, Pane, SIDE, TabShared,
+    apps::WebApp,
     downloads::{Download, State},
     lists, omnibox, pages,
     platform::{self, Shortcut},
@@ -29,6 +33,8 @@ use crate::{
 const BAR_HEIGHT: f64 = 84.0;
 /// Zusätzliche Zeile der Leiste für Lesezeichen.
 const MARKS_HEIGHT: f64 = 32.0;
+/// Schmale Leiste über einer als App abgelegten Website.
+const APP_BAR_HEIGHT: f64 = 38.0;
 /// Freier Rand (seitlich und unten, oben), an dem sich das rahmenlose Fenster ziehen lässt.
 /// Windows stellt die seitlichen Griffe selbst außerhalb der Fläche bereit.
 const EDGES: (f64, f64) = if cfg!(windows) { (0.0, 4.0) } else { (4.0, 4.0) };
@@ -203,49 +209,30 @@ struct Notice {
     until: Instant,
 }
 
-pub struct App {
-    pub quit: bool,
-    pub restart: Option<Restart>,
-    began: Instant,
-    update: Update,
-    update_checked: Option<Instant>,
-    /// Sprachmodell, das gerade geladen wird, und wie weit.
-    model: Option<(&'static str, f64)>,
-    /// Die Leiste kennt den neuesten Stand der Lesezeichen noch nicht.
-    marks_dirty: bool,
-    // Reihenfolge zählt: Ansichten müssen vor dem Fenster und dem Kontext verschwinden.
+/// Alles, was zu einem Fenster gehört. Reihenfolge zählt: Ansichten müssen vor dem Fenster verschwinden.
+struct Win {
+    /// Laufende Nummer, die auch in `Pane::Bar` und `Pane::Popup` steht.
+    no: u32,
+    /// Das Fenster gehört zu einer als App abgelegten Website: ein Tab, schmale Leiste.
+    app: Option<WebApp>,
     tabs: Vec<Tab>,
-    /// Claude-Seitenleiste; nur vorhanden, solange sie offen ist.
+    /// Claude-Seitenleiste; nur vorhanden, solange sie offen ist, und nur in einem Fenster.
     side: Option<Tab>,
-    side_url: String,
     /// Was Claude bekommen soll, sobald die Leiste bereit ist: Art und Inhalt.
     gift: Option<(&'static str, String)>,
-    /// Geschlossene Tabs, deren Downloads noch laufen.
-    parked: Vec<Tab>,
+    warm: Option<Warm>,
+    /// Adresse, die gleich vorausgeladen wird, falls nicht weitergetippt wird.
+    wish: Option<(String, Instant)>,
     bar: WebView,
     /// Erst beim ersten Menü oder Vorschlag angelegt.
     popup: Option<WebView>,
     popup_ready: bool,
-    /// Kennung des Regelstands, den die Engine als Blocker installiert hat.
-    blocker: Option<String>,
-    /// Die Engine blockiert nachweislich selbst; unsere Prüfung je Anfrage ist abgemeldet.
-    engine_blocks: bool,
-    warm: Option<Warm>,
-    /// Adresse, die gleich vorausgeladen wird, falls nicht weitergetippt wird.
-    wish: Option<(String, Instant)>,
     popup_script: Option<String>,
-    host: platform::Host,
-    context: WebContext,
-    window: Window,
-    proxy: EventLoopProxy<Ev>,
-    shield: Arc<Shield>,
-    profile: Profile,
-    jobs: mpsc::Sender<Job>,
-    active: u32,
-    next_id: u32,
-    closed: Vec<String>,
     popup_request: Option<PopupRequest>,
     popup_visible: bool,
+    host: platform::Host,
+    window: Window,
+    active: u32,
     focus: Pane,
     minimized: bool,
     /// Fläche, auf der Seiten liegen.
@@ -254,19 +241,64 @@ pub struct App {
     unfocused: Option<Instant>,
     /// Die sichtbare Seite wurde gebeten, Speicher abzugeben.
     trimmed: bool,
-    quit_warned: Option<Instant>,
-    pushed: Instant,
-    slept: Instant,
     page_fullscreen: bool,
     notice: Option<Notice>,
+    pushed: Instant,
+    dirty: bool,
+    /// Die Leiste kennt den neuesten Stand der Lesezeichen noch nicht.
+    marks_dirty: bool,
+    bar_ready: bool,
+    focus_address: bool,
+}
+
+/// Ein Fenster, das noch angelegt werden muss; das geht nur in der Hauptschleife.
+enum Order {
+    /// Aus der letzten Sitzung, dazu weitere Adressen.
+    /// `quiet`: gehört zur letzten Sitzung und drängt sich nicht nach vorn.
+    Browser { saved: profile::SavedWindow, urls: Vec<String>, quiet: bool },
+    /// Mit einem Tab, der aus einem anderen Fenster kommt.
+    Torn { tab: Box<Tab>, size: (f64, f64) },
+    App(WebApp),
+}
+
+pub struct App {
+    pub quit: bool,
+    pub restart: Option<Restart>,
+    /// Das Fenster, um das es gerade geht; `enter` wechselt es.
+    win: Win,
+    others: Vec<Win>,
+    orders: Vec<Order>,
+    /// Das Fenster, das der Nutzer zuletzt vorn hatte.
+    front: u32,
+    /// Dieses Fenster hängt am Mauszeiger, weil ein Tab herausgezogen wurde.
+    flying: Option<u32>,
+    next_win: u32,
+    /// Geschlossene Tabs, deren Downloads noch laufen.
+    parked: Vec<Tab>,
+    began: Instant,
+    update: Update,
+    update_checked: Option<Instant>,
+    /// Sprachmodell, das gerade geladen wird, und wie weit.
+    model: Option<(&'static str, f64)>,
+    side_url: String,
+    /// Kennung des Regelstands, den die Engine als Blocker installiert hat.
+    blocker: Option<String>,
+    /// Die Engine blockiert nachweislich selbst; unsere Prüfung je Anfrage ist abgemeldet.
+    engine_blocks: bool,
+    context: WebContext,
+    proxy: EventLoopProxy<Ev>,
+    shield: Arc<Shield>,
+    profile: Profile,
+    jobs: mpsc::Sender<Job>,
+    next_id: u32,
+    closed: Vec<String>,
+    quit_warned: Option<Instant>,
+    slept: Instant,
     updating: bool,
     /// Netzregeln sind wirksam (unter Windows ab dem Moment, in dem die Engine steht).
     rules_ready: bool,
     /// Seit der letzten Benutzung wurde schon Speicher zurückgegeben.
     rested: bool,
-    dirty: bool,
-    bar_ready: bool,
-    focus_address: bool,
 }
 
 #[derive(Deserialize)]
@@ -277,106 +309,71 @@ struct Command {
 }
 
 impl App {
-    pub fn new(event_loop: &EventLoop<Ev>, args: Vec<String>) -> Result<Self, Box<dyn std::error::Error>> {
+    pub fn new(target: &EventLoopWindowTarget<Ev>, proxy: EventLoopProxy<Ev>, args: Vec<String>) -> Result<Self, Box<dyn std::error::Error>> {
         let dir = Profile::default_dir();
         let profile = Profile::open(dir.clone());
-        let (width, height, maximized) = profile.session.window.unwrap_or((1240.0, 800.0, false));
-        let builder = WindowBuilder::new()
-            .with_title("Transit")
-            .with_inner_size(LogicalSize::new(width.max(560.0), height.max(360.0)))
-            .with_min_inner_size(LogicalSize::new(560.0, 360.0))
-            .with_maximized(maximized)
-            .with_decorations(false)
-            .with_background_color(STRIP)
-            .with_window_icon(window_icon());
-        #[cfg(windows)]
-        let builder = {
-            use tao::platform::windows::WindowBuilderExtWindows;
-            builder.with_undecorated_shadow(true)
-        };
-        let window = builder.build(event_loop)?;
-
-        let proxy = event_loop.create_proxy();
         let shield = Arc::new(Shield::new(dir.join("lists"), profile.settings.shield_config()));
         let jobs = start_worker(shield.clone(), proxy.clone());
         jobs.send(Job::Rebuild)?;
 
-        let host = platform::Host::new(&window, &proxy, &profile.settings.speed);
+        // Über die Verknüpfung einer App gestartet, erscheint nur deren Fenster.
+        let wanted = args.iter().find_map(|a| a.strip_prefix("--app="));
+        let wanted = wanted.and_then(|id| profile.apps.iter().find(|a| a.id == id)).cloned();
+        let urls: Vec<_> = args.iter().filter_map(|a| argument(a)).collect();
+        let size = match &wanted {
+            Some(app) => app.window.or(Some((1100.0, 760.0, false))),
+            None => profile.session.window,
+        };
         let mut context = WebContext::new(Some(dir.join("web")));
-        let bar = build_ui(&host, &window, &mut context, &proxy, Pane::Bar, rect(0.0, 0.0, 300.0, BAR_HEIGHT))?;
+        let plan = windows::Plan { no: 1, size, at: None, app: wanted.clone(), sibling: None };
+        let win = windows::make_window(target, &mut context, &proxy, &profile.settings.speed, plan)?;
 
         let mut app = Self {
             quit: false,
             restart: None,
+            win,
+            others: Vec::new(),
+            orders: Vec::new(),
+            front: 1,
+            flying: None,
+            next_win: 2,
+            parked: Vec::new(),
             began: Instant::now(),
             update: Update::Unknown,
             update_checked: None,
             model: None,
-            marks_dirty: true,
-            tabs: Vec::new(),
-            side: None,
             side_url: CLAUDE_URL.into(),
-            gift: None,
-            parked: Vec::new(),
-            bar,
-            popup: None,
-            popup_ready: false,
             blocker: None,
             engine_blocks: false,
-            warm: None,
-            wish: None,
-            popup_script: None,
-            host,
             context,
-            window,
             proxy,
             shield,
             profile,
             jobs,
-            active: 0,
             next_id: 1,
             closed: Vec::new(),
-            popup_request: None,
-            popup_visible: false,
-            focus: Pane::Bar,
-            minimized: false,
-            page_bounds: rect(0.0, BAR_HEIGHT, 800.0, 600.0),
-            unfocused: None,
-            trimmed: false,
             quit_warned: None,
-            pushed: Instant::now(),
             slept: Instant::now(),
-            page_fullscreen: false,
-            notice: None,
             updating: false,
             rules_ready: cfg!(windows),
             rested: false,
-            dirty: true,
-            bar_ready: false,
-            focus_address: false,
         };
-
-        let mut active = 0;
-        if app.profile.settings.restore_session {
-            let saved = std::mem::take(&mut app.profile.session.tabs);
-            active = app.profile.session.active;
-            for url in saved {
-                app.add_tab(pages::modernize(url), None);
-            }
-        }
         if args.iter().any(|a| a == "--standard") {
             platform::choose_default();
         }
         platform::listen(&dir, &app.proxy);
-        for arg in args.iter().filter_map(|a| argument(a)) {
-            active = app.tabs.len();
-            app.add_tab(arg, None);
+        if let Some(wanted) = wanted {
+            app.fill(profile::SavedWindow::default(), vec![wanted.url]);
+            if !urls.is_empty() {
+                app.show_browser(urls);
+            }
+        } else {
+            app.order_browser(urls);
+            // Das Hauptfenster gibt es schon; weitere legt die Hauptschleife an.
+            if let Some(Order::Browser { saved, urls, .. }) = app.orders.pop() {
+                app.fill(saved, urls);
+            }
         }
-        if app.tabs.is_empty() {
-            app.add_tab(pages::url("home"), None);
-        }
-        let first = app.tabs[active.min(app.tabs.len() - 1)].id;
-        app.select(first);
         app.tick();
         Ok(app)
     }
@@ -385,43 +382,49 @@ impl App {
 
     pub fn next_tick(&self) -> Instant {
         let mut next = Instant::now() + Duration::from_secs(3600);
-        if let Some(notice) = &self.notice {
-            next = next.min(notice.until);
-        }
-        if self.dirty {
-            next = next.min(self.pushed + PUSH_EVERY);
-        }
-        for (at, after) in [
-            (self.warm.as_ref().map(|w| w.at), WARM_TIME),
-            (self.wish.as_ref().map(|w| w.1), WARM_DELAY),
-        ] {
-            if let Some(at) = at {
-                next = next.min(at + after);
+        for win in self.wins() {
+            if let Some(notice) = &win.notice {
+                next = next.min(notice.until);
             }
+            if win.dirty && win.bar_ready {
+                next = next.min(win.pushed + PUSH_EVERY);
+            }
+            for (at, after) in [(win.warm.as_ref().map(|w| w.at), WARM_TIME), (win.wish.as_ref().map(|w| w.1), WARM_DELAY)] {
+                if let Some(at) = at {
+                    next = next.min(at + after);
+                }
+            }
+            if win.tabs.iter().any(|t| t.view.is_some() && t.id != win.active) || (win.unfocused.is_some() && !win.trimmed) {
+                next = next.min(self.slept + SLEEP_CHECK);
+            }
+        }
+        if cfg!(windows) && !self.rested {
+            next = next.min(self.slept + SLEEP_CHECK);
+        }
+        if self.flying.is_some() {
+            next = next.min(Instant::now() + Duration::from_millis(40));
         }
         if self.update_checked.is_none() && platform::CAN_INSTALL && self.profile.settings.updates {
             next = next.min(self.began + Duration::from_secs(61));
-        }
-        if self.tabs.iter().any(|t| t.view.is_some() && t.id != self.active)
-            || (self.unfocused.is_some() && !self.trimmed)
-            || (cfg!(windows) && !self.rested)
-        {
-            next = next.min(self.slept + SLEEP_CHECK);
         }
         next
     }
 
     pub fn tick(&mut self) {
-        if self.notice.as_ref().is_some_and(|n| n.until <= Instant::now()) {
-            self.notice = None;
-            self.dirty = true;
-        }
-        if self.warm.as_ref().is_some_and(|w| w.at.elapsed() >= WARM_TIME) {
-            self.warm = None;
-        }
-        if let Some((url, _)) = self.wish.take_if(|w| w.1.elapsed() >= WARM_DELAY) {
-            self.warm_up(url);
-        }
+        self.land();
+        self.each(|app| {
+            let win = &mut app.win;
+            if win.notice.as_ref().is_some_and(|n| n.until <= Instant::now()) {
+                win.notice = None;
+                win.dirty = true;
+            }
+            if win.warm.as_ref().is_some_and(|w| w.at.elapsed() >= WARM_TIME) {
+                win.warm = None;
+            }
+            if let Some((url, _)) = win.wish.take_if(|w| w.1.elapsed() >= WARM_DELAY) {
+                app.warm_up(url);
+            }
+        });
         if self.slept.elapsed() >= SLEEP_CHECK {
             self.slept = Instant::now();
             self.sleep_tabs();
@@ -444,23 +447,25 @@ impl App {
     /// Hält verdeckte Tabs an und gibt nach kurzer Pause Arbeitsspeicher an Windows zurück.
     /// Die Idee und die Messungen dazu stammen aus Gunwale.
     fn rest(&mut self) {
-        let active = self.active;
         let downloads = &self.profile.downloads;
-        for tab in self.tabs.iter_mut().filter(|t| t.id != active && !t.suspended) {
-            let Some(view) = &tab.view else { continue };
-            let busy = tab.playing || tab.mini || (tab.loading && !tab.painted) || downloads.busy(tab.id);
-            if !busy && tab.used.elapsed() > Duration::from_secs(60) {
-                platform::suspend(view);
-                protocol!("angehalten {}", tab.id);
-                tab.suspended = true;
+        for win in std::iter::once(&mut self.win).chain(&mut self.others) {
+            let active = win.active;
+            for tab in win.tabs.iter_mut().filter(|t| t.id != active && !t.suspended) {
+                let Some(view) = &tab.view else { continue };
+                let busy = tab.playing || tab.mini || (tab.loading && !tab.painted) || downloads.busy(tab.id);
+                if !busy && tab.used.elapsed() > Duration::from_secs(60) {
+                    protocol!("angehalten {}", tab.id);
+                    platform::suspend(view);
+                    tab.suspended = true;
+                }
             }
         }
         // Zurückgegebener Speicher muss beim Weitermachen erst wieder geholt werden. Wer nur
         // kurz liest, soll das nicht merken.
         let rest_after = Duration::from_secs(if self.profile.settings.speed == "lean" { 20 } else { 300 });
-        let quiet = !self.tabs.iter().chain(&self.side).any(|t| t.playing || (t.loading && !t.painted));
-        if !self.rested && quiet && platform::since_use(&self.bar) >= rest_after {
-            platform::rest(&self.bar);
+        let quiet = !self.wins().flat_map(|w| w.tabs.iter().chain(&w.side)).any(|t| t.playing || (t.loading && !t.painted));
+        if !self.rested && quiet && platform::since_use(&self.win.bar) >= rest_after {
+            platform::rest(&self.win.bar);
             self.rested = true;
         }
     }
@@ -469,26 +474,38 @@ impl App {
     fn sleep_tabs(&mut self) {
         let (minutes, limit) = (self.profile.settings.sleep_minutes, self.profile.settings.memory_limit);
         if minutes > 0 {
-            self.unload(Duration::from_secs(minutes * 60), usize::MAX);
+            self.unload_all(Duration::from_secs(minutes * 60), usize::MAX);
         }
-        if limit > 0 && self.memory().is_some_and(|mb| mb > limit) && self.unload(SLEEP_GRACE, 1) > 0 {
+        if limit > 0 && self.memory().is_some_and(|mb| mb > limit) && self.unload_all(SLEEP_GRACE, 1) > 0 {
             // Bald nachsehen, ob das gereicht hat, statt gleich alles zu entladen.
             self.slept = Instant::now() + Duration::from_secs(4) - SLEEP_CHECK;
         }
-        if self.unfocused.is_some_and(|since| since.elapsed() > SLEEP_CHECK) && !self.trimmed {
-            self.trimmed = true;
-            for view in self.visible_views() {
-                if !platform::is_playing(&platform::raw(view)) {
-                    platform::set_idle(view, true);
+        self.each(|app| {
+            if app.win.unfocused.is_some_and(|since| since.elapsed() > SLEEP_CHECK) && !app.win.trimmed {
+                app.win.trimmed = true;
+                for view in app.visible_views() {
+                    if !platform::is_playing(&platform::raw(view)) {
+                        platform::set_idle(view, true);
+                    }
                 }
             }
-        }
+        });
+    }
+
+    fn unload_all(&mut self, age: Duration, count: usize) -> usize {
+        let mut done = 0;
+        self.each(|app| {
+            if done < count {
+                done += app.unload(age, count - done);
+            }
+        });
+        done
     }
 
     /// Entlädt bis zu `count` Hintergrund-Tabs, die mindestens `age` unbenutzt sind, die ältesten zuerst.
     fn unload(&mut self, age: Duration, count: usize) -> usize {
         let mut ready = Vec::new();
-        for tab in self.tabs.iter_mut().filter(|t| t.id != self.active) {
+        for tab in self.win.tabs.iter_mut().filter(|t| t.id != self.win.active) {
             let Some(view) = &tab.view else { continue };
             // Manche Seiten laden nie zu Ende; das darf sie nicht ewig wach halten.
             let loading = tab.loading && tab.since.elapsed() < Duration::from_secs(60);
@@ -510,27 +527,27 @@ impl App {
             }
         }
         if !ready.is_empty() {
-            self.dirty = true;
+            self.win.dirty = true;
         }
         ready.len()
     }
 
     fn memory(&self) -> Option<u64> {
-        platform::memory_mb(&self.bar)
+        platform::memory_mb(&self.win.bar)
     }
 
     fn visible_views(&self) -> impl Iterator<Item = &WebView> {
-        [self.view(), self.side.as_ref().and_then(|t| t.view.as_ref())].into_iter().flatten()
+        [self.view(), self.win.side.as_ref().and_then(|t| t.view.as_ref())].into_iter().flatten()
     }
 
     pub fn window_focus(&mut self, on: bool) {
         if !on {
-            self.unfocused = Some(Instant::now());
+            self.win.unfocused = Some(Instant::now());
             return;
         }
-        self.unfocused = None;
+        self.win.unfocused = None;
         self.rested = false;
-        if std::mem::take(&mut self.trimmed) {
+        if std::mem::take(&mut self.win.trimmed) {
             for view in self.visible_views() {
                 platform::set_idle(view, false);
             }
@@ -555,32 +572,30 @@ impl App {
     }
 
     fn notify(&mut self, text: impl Into<String>, act: Act) {
-        self.notice = Some(Notice { text: text.into(), act, until: Instant::now() + NOTICE_TIME });
-        self.dirty = true;
+        self.win.notice = Some(Notice { text: text.into(), act, until: Instant::now() + NOTICE_TIME });
+        self.win.dirty = true;
     }
 
     // --- Tabs ----------------------------------------------------------------
 
     fn index(&self, id: u32) -> Option<usize> {
-        self.tabs.iter().position(|t| t.id == id)
+        self.win.tabs.iter().position(|t| t.id == id)
     }
 
+    /// Ein Tab, gleich in welchem Fenster.
     fn tab(&mut self, id: u32) -> Option<&mut Tab> {
-        if id == SIDE {
-            return self.side.as_mut();
-        }
-        if self.is_warm(id) {
-            return self.warm.as_mut().map(|w| &mut w.tab);
-        }
-        self.tabs.iter_mut().find(|t| t.id == id)
+        std::iter::once(&mut self.win)
+            .chain(&mut self.others)
+            .flat_map(|w| w.tabs.iter_mut().chain(&mut w.side).chain(w.warm.as_mut().map(|w| &mut w.tab)))
+            .find(|t| t.id == id)
     }
 
     fn is_warm(&self, id: u32) -> bool {
-        self.warm.as_ref().is_some_and(|w| w.tab.id == id)
+        self.win.warm.as_ref().is_some_and(|w| w.tab.id == id)
     }
 
     fn active_tab(&self) -> &Tab {
-        self.tabs.iter().find(|t| t.id == self.active).unwrap_or(&self.tabs[0])
+        self.win.tabs.iter().find(|t| t.id == self.win.active).unwrap_or(&self.win.tabs[0])
     }
 
     fn view(&self) -> Option<&WebView> {
@@ -590,9 +605,9 @@ impl App {
     fn add_tab(&mut self, url: String, after: Option<u32>) -> u32 {
         let id = self.next_id;
         self.next_id += 1;
-        let at = after.and_then(|a| self.index(a)).map_or(self.tabs.len(), |i| i + 1);
-        self.tabs.insert(at, Tab::new(id, url));
-        self.dirty = true;
+        let at = after.and_then(|a| self.index(a)).map_or(self.win.tabs.len(), |i| i + 1);
+        self.win.tabs.insert(at, Tab::new(id, url));
+        self.win.dirty = true;
         id
     }
 
@@ -600,6 +615,10 @@ impl App {
         // Links aus einem privaten Tab bleiben privat.
         let private = after.and_then(|id| self.tab(id)).is_some_and(|t| t.private)
             && !["settings", "history", "bookmarks"].iter().any(|p| pages::is_page(&url, p));
+        // Eine App besteht aus einer Seite. Alles Weitere gehört in den Browser.
+        if self.win.app.is_some() && !self.win.tabs.is_empty() {
+            return self.show_browser(vec![url]);
+        }
         self.open(url, after, background, private);
     }
 
@@ -616,38 +635,38 @@ impl App {
         } else {
             self.select(id);
             if home {
-                self.focus_address = true;
+                self.win.focus_address = true;
             }
         }
     }
 
     fn select(&mut self, id: u32) {
-        protocol!("select {id} (aktiv {}) schläft={:?}", self.active,
-            self.tabs.iter().find(|t| t.id == id).map(|t| t.view.is_none()));
+        protocol!("select {id} (aktiv {}) schläft={:?}", self.win.active,
+            self.win.tabs.iter().find(|t| t.id == id).map(|t| t.view.is_none()));
         if self.index(id).is_none() {
             return;
         }
         self.hide_popup();
-        if self.page_fullscreen {
+        if self.win.page_fullscreen {
             self.set_page_fullscreen(false);
         }
-        self.warm = None;
-        self.wish = None;
+        self.win.warm = None;
+        self.win.wish = None;
         self.rested = false;
-        let old = std::mem::replace(&mut self.active, id);
+        let old = std::mem::replace(&mut self.win.active, id);
         if old != id {
             self.retire(old);
         }
         self.reveal(id);
         let address = self.active_tab().shared.url();
-        self.focus_address = pages::is_page(&address, "home");
-        self.dirty = true;
+        self.win.focus_address = pages::is_page(&address, "home");
+        self.win.dirty = true;
     }
 
     /// Bringt den aktiven Tab auf den Bildschirm.
     fn reveal(&mut self, id: u32) {
-        protocol!("reveal {id} (aktiv {})", self.active);
-        if id != self.active {
+        protocol!("reveal {id} (aktiv {})", self.win.active);
+        if id != self.win.active {
             return;
         }
         self.wake(id);
@@ -665,12 +684,12 @@ impl App {
     /// Blendet einen verlassenen Tab aus.
     fn retire(&mut self, id: u32) {
         protocol!("retire {id}");
-        if id != self.active
+        if id != self.win.active
             && let Some(tab) = self.tab(id)
         {
             tab.used = Instant::now();
         }
-        if id != self.active
+        if id != self.win.active
             && let Some(view) = self.tab(id).and_then(|t| t.view.as_ref())
         {
             let _ = view.set_visible(false);
@@ -740,12 +759,16 @@ impl App {
                 tab.loading = false;
             }
         }
-        self.dirty = true;
+        self.win.dirty = true;
     }
 
     fn load_all_pending(&mut self) {
-        let ids: Vec<_> =
-            self.tabs.iter().chain(&self.side).filter(|t| t.view.is_some()).map(|t| t.id).collect();
+        let ids: Vec<_> = self
+            .wins()
+            .flat_map(|w| w.tabs.iter().chain(&w.side))
+            .filter(|t| t.view.is_some())
+            .map(|t| t.id)
+            .collect();
         ids.into_iter().for_each(|id| self.load_pending(id));
     }
 
@@ -755,7 +778,7 @@ impl App {
     /// eine Kachel unter dem Mauszeiger oder eine ergänzte Adresse.
     fn warm_up(&mut self, url: String) {
         let url = self.shield.improve(&url, false).unwrap_or(url);
-        if let Some(warm) = self.warm.as_mut().filter(|w| w.url == url) {
+        if let Some(warm) = self.win.warm.as_mut().filter(|w| w.url == url) {
             warm.at = Instant::now();
             return;
         }
@@ -768,9 +791,9 @@ impl App {
         let id = self.next_id;
         self.next_id += 1;
         let tab = Tab::new(id, url.clone());
-        self.warm = Some(Warm { tab, url, at: Instant::now() });
+        self.win.warm = Some(Warm { tab, url, at: Instant::now() });
         self.wake(id);
-        let bounds = self.page_bounds;
+        let bounds = self.win.page_bounds;
         if let Some(view) = self.tab(id).and_then(|t| t.view.as_ref()) {
             platform::set_muted(&platform::raw(view), true);
             let _ = view.set_bounds(bounds);
@@ -781,23 +804,23 @@ impl App {
     fn adopt_warm(&mut self, id: u32, url: &str) -> bool {
         let url = self.shield.improve(url, false).unwrap_or_else(|| url.to_string());
         let Some(index) = self.index(id) else { return false };
-        let at_home = !self.tabs[index].private && pages::is_page(&self.tabs[index].shared.url(), "home");
-        if !at_home || id != self.active {
+        let at_home = !self.win.tabs[index].private && pages::is_page(&self.win.tabs[index].shared.url(), "home");
+        if !at_home || id != self.win.active {
             return false;
         }
-        let Some(warm) = self.warm.take_if(|w| w.url == url && w.tab.view.is_some()) else { return false };
+        let Some(warm) = self.win.warm.take_if(|w| w.url == url && w.tab.view.is_some()) else { return false };
         let mut tab = warm.tab;
         tab.was = Some(id);
         if let Some(view) = &tab.view {
             platform::set_muted(&platform::raw(view), false);
         }
-        self.active = tab.id;
+        self.win.active = tab.id;
         self.profile.visit(&tab.shared.url(), if tab.loaded { &tab.title } else { "" });
         let new = tab.id;
-        let old = std::mem::replace(&mut self.tabs[index], tab);
+        let old = std::mem::replace(&mut self.win.tabs[index], tab);
         self.reveal(new);
         drop(old);
-        self.dirty = true;
+        self.win.dirty = true;
         self.save_session();
         true
     }
@@ -806,37 +829,40 @@ impl App {
 
     /// Gibt dem Blocker in der Engine die Einstellungen und lässt ihn beweisen, dass er wirkt.
     fn connect_blocker(&self) {
-        if self.blocker.is_some() && self.bar_ready {
-            let _ = self.bar.evaluate_script(&format!("transit.blocker({})", self.shield.extension_config()));
+        if self.blocker.is_some() && self.win.bar_ready {
+            let _ = self.win.bar.evaluate_script(&format!("transit.blocker({})", self.shield.extension_config()));
         }
     }
 
     fn blocker_answered(&mut self, working: bool) {
         if working && let Some(revision) = &self.blocker {
-            platform::drop_old_blockers(revision, &self.bar);
+            platform::drop_old_blockers(revision, &self.win.bar);
         }
         if working == self.engine_blocks {
             return;
         }
         self.engine_blocks = working;
-        for tab in self.tabs.iter().chain(&self.side).chain(self.warm.as_ref().map(|w| &w.tab)).filter(|t| !t.private) {
-            if let Some(view) = &tab.view {
-                platform::check_requests(&platform::raw(view), !working);
+        for win in self.wins() {
+            let warm = win.warm.as_ref().map(|w| &w.tab);
+            for tab in win.tabs.iter().chain(&win.side).chain(warm).filter(|t| !t.private) {
+                if let Some(view) = &tab.view {
+                    platform::check_requests(&platform::raw(view), !working);
+                }
             }
         }
-        self.dirty = true;
+        self.touch_all();
         self.refresh_settings_pages();
     }
 
     fn navigate(&mut self, id: u32, url: String) {
-        self.wish = None;
+        self.win.wish = None;
         if self.adopt_warm(id, &url) {
             return;
         }
         if let Some(tab) = self.tab(id) {
             tab.pending = Some(url);
             self.wake(id);
-            if id == self.active
+            if id == self.win.active
                 && let Some(view) = self.view()
             {
                 let _ = view.focus();
@@ -953,7 +979,7 @@ impl App {
             });
         let builder = with_pages(builder, private);
 
-        let view = self.host.build(&self.window, builder, Pane::Tab(id))?;
+        let view = self.win.host.build(&self.win.window, builder, Pane::Tab(id))?;
         let web = platform::raw(&view);
         // Private Tabs haben ein eigenes Profil, in dem der Blocker der Engine nicht läuft.
         let check = private || !self.engine_blocks;
@@ -977,7 +1003,7 @@ impl App {
             return self.close_side();
         }
         let Some(i) = self.index(id) else { return };
-        let tab = self.tabs.remove(i);
+        let tab = self.win.tabs.remove(i);
         let url = tab.address();
         if url.starts_with("http") && !tab.private && !pages::is_internal(&url) {
             self.closed.push(url);
@@ -985,22 +1011,27 @@ impl App {
                 self.closed.remove(0);
             }
         }
-        if self.active == id && self.page_fullscreen {
+        if self.win.active == id && self.win.page_fullscreen {
             self.set_page_fullscreen(false);
         }
+        if self.win.tabs.is_empty() {
+            self.remember_app_size();
+        }
         self.park(tab);
-        if self.tabs.is_empty() {
-            if self.parked.is_empty() {
+        if self.win.tabs.is_empty() {
+            if !self.others.is_empty() {
+                self.close_window();
+            } else if self.parked.is_empty() {
                 self.quit = true;
             } else {
                 self.open_tab(pages::url("home"), None, false);
             }
             return;
         }
-        if self.active == id {
-            self.select(self.tabs[i.min(self.tabs.len() - 1)].id);
+        if self.win.active == id {
+            self.select(self.win.tabs[i.min(self.win.tabs.len() - 1)].id);
         }
-        self.dirty = true;
+        self.win.dirty = true;
         self.save_session();
     }
 
@@ -1022,7 +1053,7 @@ impl App {
         let id = item.tab;
         self.profile.downloads.add(item);
         self.profile.save_downloads();
-        self.dirty = true;
+        self.win.dirty = true;
         // Ein Tab, der nur für den Download aufging, bliebe sonst leer stehen.
         if id != SIDE && self.tab(id).is_some_and(|t| !t.loaded) {
             self.close_tab(id);
@@ -1030,29 +1061,32 @@ impl App {
     }
 
     fn step_tab(&mut self, by: isize) {
-        let n = self.tabs.len() as isize;
-        let i = self.index(self.active).unwrap_or(0) as isize;
-        self.select(self.tabs[(i + by).rem_euclid(n) as usize].id);
+        let n = self.win.tabs.len() as isize;
+        let i = self.index(self.win.active).unwrap_or(0) as isize;
+        self.select(self.win.tabs[(i + by).rem_euclid(n) as usize].id);
     }
 
     // --- Fläche ----------------------------------------------------------------
 
     fn edges(&self) -> (f64, f64) {
-        let covering = self.window.is_maximized() || self.window.fullscreen().is_some();
+        let covering = self.win.window.is_maximized() || self.win.window.fullscreen().is_some();
         if covering { (0.0, 0.0) } else { EDGES }
     }
 
     /// Höhe der Leiste; mit Lesezeichen kommt eine Zeile dazu.
     fn bar_height(&self) -> f64 {
         let marks = &self.profile.bookmarks;
+        if self.win.app.is_some() {
+            return APP_BAR_HEIGHT;
+        }
         let shown = self.profile.settings.bookmark_bar && !(marks.list.is_empty() && marks.folders.is_empty());
         if shown { BAR_HEIGHT + MARKS_HEIGHT } else { BAR_HEIGHT }
     }
 
     pub fn layout(&mut self) {
-        let minimized = self.window.is_minimized();
-        if minimized != self.minimized {
-            self.minimized = minimized;
+        let minimized = self.win.window.is_minimized();
+        if minimized != self.win.minimized {
+            self.win.minimized = minimized;
             for view in self.visible_views() {
                 let _ = view.set_visible(!minimized);
                 platform::set_idle(view, minimized);
@@ -1061,64 +1095,64 @@ impl App {
         if minimized {
             return;
         }
-        let size = self.window.inner_size().to_logical::<f64>(self.window.scale_factor());
+        let size = self.win.window.inner_size().to_logical::<f64>(self.win.window.scale_factor());
         if size.width < 1.0 || size.height < 1.0 {
             return;
         }
         let (side, top) = self.edges();
-        let bar = if self.page_fullscreen { 0.0 } else { self.bar_height() };
+        let bar = if self.win.page_fullscreen { 0.0 } else { self.bar_height() };
         let width = (size.width - 2.0 * side).max(1.0);
-        if !self.page_fullscreen {
-            let _ = self.bar.set_bounds(rect(side, top, width, bar));
+        if !self.win.page_fullscreen {
+            let _ = self.win.bar.set_bounds(rect(side, top, width, bar));
         }
         let height = (size.height - top - side - bar).max(1.0);
-        let panel = match &self.side {
-            Some(_) if !self.page_fullscreen => PANEL_WIDTH.min(width * 0.5),
+        let panel = match &self.win.side {
+            Some(_) if !self.win.page_fullscreen => PANEL_WIDTH.min(width * 0.5),
             _ => 0.0,
         };
         let page = rect(side, top + bar, width - panel, height);
-        self.page_bounds = page;
+        self.win.page_bounds = page;
         if let Some(view) = self.view() {
             let _ = view.set_bounds(page);
         }
-        if let Some(view) = self.side.as_ref().and_then(|t| t.view.as_ref()) {
+        if let Some(view) = self.win.side.as_ref().and_then(|t| t.view.as_ref()) {
             let _ = view.set_visible(panel > 0.0);
             // Ein Punkt Abstand wirkt als Trennlinie.
             let _ = view.set_bounds(rect(side + width - panel + 1.0, top + bar, (panel - 1.0).max(1.0), height));
         }
-        if self.popup_visible {
+        if self.win.popup_visible {
             self.hide_popup();
         }
-        self.dirty = true;
+        self.win.dirty = true;
     }
 
     fn set_page_fullscreen(&mut self, on: bool) {
-        self.page_fullscreen = on;
-        let _ = self.bar.set_visible(!on);
-        self.window.set_fullscreen(on.then_some(Fullscreen::Borderless(None)));
+        self.win.page_fullscreen = on;
+        let _ = self.win.bar.set_visible(!on);
+        self.win.window.set_fullscreen(on.then_some(Fullscreen::Borderless(None)));
         self.layout();
     }
 
     fn hide_popup(&mut self) {
-        if self.popup_request.take().is_some() || self.popup_visible {
-            self.popup_visible = false;
-            if let Some(popup) = &self.popup {
+        if self.win.popup_request.take().is_some() || self.win.popup_visible {
+            self.win.popup_visible = false;
+            if let Some(popup) = &self.win.popup {
                 let _ = popup.set_visible(false);
             }
-            let _ = self.bar.evaluate_script("transit.popupClosed()");
+            let _ = self.win.bar.evaluate_script("transit.popupClosed()");
         }
     }
 
     fn show_popup(&mut self, height: f64) {
-        let (Some(req), Some(popup)) = (&self.popup_request, &self.popup) else { return };
-        let size = self.window.inner_size().to_logical::<f64>(self.window.scale_factor());
+        let (Some(req), Some(popup)) = (&self.win.popup_request, &self.win.popup) else { return };
+        let size = self.win.window.inner_size().to_logical::<f64>(self.win.window.scale_factor());
         let (side, edge) = self.edges();
-        let top = edge + if req.kind == "folder" { self.bar_height() } else { BAR_HEIGHT };
+        let top = edge + if req.kind == "folder" || self.win.app.is_some() { self.bar_height() } else { BAR_HEIGHT };
         let height = height.clamp(1.0, (size.height - top - side).max(1.0));
         let _ = popup.set_bounds(rect(side + req.left, top, req.width, height));
-        let takes_focus = req.kind != "suggest" && !self.popup_visible;
-        if !self.popup_visible {
-            self.popup_visible = true;
+        let takes_focus = req.kind != "suggest" && !self.win.popup_visible;
+        if !self.win.popup_visible {
+            self.win.popup_visible = true;
             let _ = popup.set_visible(true);
             if self.profile.settings.animations {
                 let _ = popup.evaluate_script("transit.enter()");
@@ -1131,27 +1165,57 @@ impl App {
     }
 
     pub fn restore_focus(&mut self) {
-        let _ = match self.focus {
-            Pane::Tab(SIDE) if self.side.is_some() => {
+        let _ = match self.win.focus {
+            Pane::Tab(SIDE) if self.win.side.is_some() => {
                 self.tab(SIDE).and_then(|t| t.view.as_ref()).map(WebView::focus).transpose().map(|_| ())
             }
             Pane::Tab(_) => self.view().map(WebView::focus).transpose().map(|_| ()),
-            _ => self.bar.focus(),
+            _ => self.win.bar.focus(),
         };
     }
 
     // --- Ereignisse ------------------------------------------------------------
 
+    /// Bearbeitet ein Ereignis in dem Fenster, das es betrifft.
     pub fn handle(&mut self, event: Ev) {
+        match &event {
+            Ev::Message(pane, ..) | Ev::Key(pane, _) | Ev::Focused(pane) => {
+                let known = match pane {
+                    Pane::Bar(no) | Pane::Popup(no) => self.enter(*no),
+                    Pane::Tab(id) => self.enter_tab(*id),
+                };
+                if !known {
+                    return; // aus einem Fenster, das schon zu ist
+                }
+            }
+            Ev::Title(id, _) | Ev::Url(id, _) | Ev::Started(id, _) | Ev::Finished(id, _) | Ev::Loading(id)
+            | Ev::Blocked(id) | Ev::BlockedPage(id, _) | Ev::PageFullscreen(id, _) | Ev::PageClosed(id)
+            | Ev::Prepare(id, _) | Ev::Trouble(id, _) | Ev::Audio(id, _) | Ev::Failed(id, ..) | Ev::AppDraft(id, _)
+            | Ev::OpenTab { opener: id, .. } => {
+                self.enter_tab(*id);
+            }
+            Ev::DownloadStarted(item) => {
+                self.enter_tab(item.tab);
+            }
+            Ev::PageText(_) | Ev::Screenshot(_) => {
+                self.enter_tab(SIDE);
+            }
+            _ => {}
+        }
+        self.respond(event);
+        self.enter(self.front);
+    }
+
+    fn respond(&mut self, event: Ev) {
         // Eine vorausgeladene Seite darf nichts tun, was der Nutzer bemerken würde.
         match &event {
             Ev::DownloadStarted(item) if self.is_warm(item.tab) => {
                 platform::cancel_download(item.id);
-                self.warm = None;
+                self.win.warm = None;
                 return;
             }
             Ev::Failed(id, ..) | Ev::BlockedPage(id, _) | Ev::Trouble(id, _) | Ev::PageClosed(id) if self.is_warm(*id) => {
-                self.warm = None;
+                self.win.warm = None;
                 return;
             }
             Ev::OpenTab { opener, .. } if self.is_warm(*opener) => return,
@@ -1159,10 +1223,10 @@ impl App {
         }
         match event {
             Ev::Message(pane, from, body) => self.message(pane, &from, &body),
-            Ev::Key(shortcut) => self.shortcut(shortcut),
+            Ev::Key(_, shortcut) => self.shortcut(shortcut),
             Ev::Focused(pane) => {
-                if !matches!(pane, Pane::Popup) {
-                    self.focus = pane;
+                if !matches!(pane, Pane::Popup(_)) {
+                    self.win.focus = pane;
                 }
                 if matches!(pane, Pane::Tab(_)) {
                     self.hide_popup();
@@ -1176,7 +1240,7 @@ impl App {
                     if !title.is_empty() && id != SIDE && !warm && !tab.private && tab.failed.is_none() {
                         self.profile.visit(&url, &title);
                     }
-                    self.dirty = true;
+                    self.win.dirty = true;
                 }
             }
             Ev::Loading(id) => {
@@ -1187,7 +1251,7 @@ impl App {
                     if opaque {
                         self.apply_tone(id, &target);
                     }
-                    self.dirty = true;
+                    self.win.dirty = true;
                 }
             }
             Ev::Url(id, url) => {
@@ -1200,7 +1264,7 @@ impl App {
                     if !tab.private && !warm {
                         self.profile.visit(&url, "");
                     }
-                    self.dirty = true;
+                    self.win.dirty = true;
                 }
             }
             Ev::Started(id, url) => {
@@ -1222,7 +1286,7 @@ impl App {
                     tab.exceptions.clear();
                     tab.title = tab_title("", &url);
                     self.apply_tone(id, &url);
-                    self.dirty = true;
+                    self.win.dirty = true;
                 }
             }
             Ev::Finished(id, url) => {
@@ -1233,7 +1297,7 @@ impl App {
                     }
                     tab.loading = false;
                     tab.shared.set_target(None);
-                    self.dirty = true;
+                    self.win.dirty = true;
                     if id == SIDE {
                         self.deliver();
                     }
@@ -1246,7 +1310,7 @@ impl App {
                 if let Some(tab) = self.tab(id) {
                     tab.shared.reported.store(false, Ordering::Relaxed);
                 }
-                self.dirty |= id == self.active;
+                self.win.dirty |= id == self.win.active;
             }
             Ev::Prepare(id, url) => {
                 protocol!("prepare {id}");
@@ -1279,11 +1343,11 @@ impl App {
                 self.notify("Diese Seite lässt sich nicht auslesen", Act::None);
             }
             Ev::PageText(text) => {
-                self.gift = Some(("text", format!("Seite aus meinem Browser:\n{text}\n\n")));
+                self.win.gift = Some(("text", format!("Seite aus meinem Browser:\n{text}\n\n")));
                 self.deliver();
             }
             Ev::Screenshot(Some(picture)) => {
-                self.gift = Some(("image", BASE64_STANDARD.encode(picture)));
+                self.win.gift = Some(("image", BASE64_STANDARD.encode(picture)));
                 self.notify("Bild wird an Claude übergeben …", Act::None);
                 self.deliver();
             }
@@ -1298,7 +1362,7 @@ impl App {
                 self.open_tab(url, Some(opener), background);
             }
             Ev::PageFullscreen(id, on) => {
-                if id == self.active && on != self.page_fullscreen {
+                if id == self.win.active && on != self.win.page_fullscreen {
                     self.set_page_fullscreen(on);
                 }
             }
@@ -1307,13 +1371,13 @@ impl App {
             Ev::DownloadProgress(id, received, total) => {
                 if let Some(d) = self.profile.downloads.get(id) {
                     (d.received, d.total) = (received, total);
-                    self.dirty = true;
+                    self.touch_all();
                 }
             }
             Ev::Audio(id, on) => {
                 if let Some(tab) = self.tab(id) {
                     tab.playing = on;
-                    self.dirty = true;
+                    self.win.dirty = true;
                 }
             }
             Ev::Failed(id, url, cause) => {
@@ -1328,7 +1392,7 @@ impl App {
                 }
                 // Eine Adresse, die nie geladen hat, gehört nicht in die Vorschläge.
                 self.profile.history.retain(|v| v.url != url || !v.title.is_empty());
-                self.dirty = true;
+                self.win.dirty = true;
             }
             Ev::DownloadState(id, state, note, resumable) => {
                 let text = match self.profile.downloads.update(id, state, note, resumable) {
@@ -1342,7 +1406,7 @@ impl App {
                 let downloads = &self.profile.downloads;
                 self.parked.retain(|t| downloads.busy(t.id));
                 self.profile.save_downloads();
-                self.dirty = true;
+                self.touch_all();
             }
             Ev::TileIcon(url, icon) => {
                 if let Some(tile) = self.profile.tiles.iter_mut().find(|t| t.url == url) {
@@ -1360,7 +1424,7 @@ impl App {
             }
             Ev::EngineReady(rules) => {
                 self.blocker = Some(self.shield.revision());
-                platform::install_blocker(&rules, &self.bar, &self.proxy);
+                platform::install_blocker(&rules, &self.win.bar, &self.proxy);
                 platform::install_rules(rules, &self.proxy);
                 self.refresh_scripts();
                 self.load_all_pending();
@@ -1371,28 +1435,26 @@ impl App {
             Ev::BlockerInstalled(false) => self.blocker_answered(false),
             Ev::RulesReady => {
                 self.rules_ready = true;
-                for tab in self.tabs.iter().chain(&self.side) {
+                for tab in self.wins().flat_map(|w| w.tabs.iter().chain(&w.side)) {
                     if let Some(view) = &tab.view {
                         platform::apply_rules(&platform::raw(view), self.shield.active_for(&tab.shared.url()));
                     }
                 }
                 self.load_all_pending();
             }
-            Ev::Handover(lines) => {
-                self.window.set_minimized(false);
-                self.window.set_focus();
-                for url in lines.iter().filter_map(|l| argument(l)) {
-                    self.open_tab(url, None, false);
-                }
-            }
+            Ev::Handover(lines) => match lines.iter().find_map(|l| l.strip_prefix("--app=")) {
+                Some(id) => self.open_app(id),
+                None => self.show_browser(lines.iter().filter_map(|l| argument(l)).collect()),
+            },
+            Ev::AppDraft(id, draft) => self.show_app_draft(id, draft),
             Ev::ModelProgress(lang, part) => {
                 self.model = Some((lang, part));
-                self.refresh_translate_popup();
-                self.dirty = true;
+                self.each(|app| app.refresh_translate_popup());
+                self.win.dirty = true;
             }
             Ev::ModelReady(lang, result) => {
                 self.model = None;
-                let waiting: Vec<_> = self.tabs.iter().filter(|t| t.translated == Some(lang)).map(|t| t.id).collect();
+                let waiting: Vec<_> = self.all_tabs().filter(|t| t.translated == Some(lang)).map(|t| t.id).collect();
                 match result {
                     Ok(()) => waiting.into_iter().for_each(|id| self.run_translation(id)),
                     Err(e) => {
@@ -1405,9 +1467,9 @@ impl App {
                         self.notify(format!("{} konnte nicht geladen werden", translate::name(lang)), Act::None);
                     }
                 }
-                self.refresh_translate_popup();
+                self.each(|app| app.refresh_translate_popup());
                 self.refresh_settings_pages();
-                self.dirty = true;
+                self.win.dirty = true;
             }
             Ev::UpdateChecked(result) => {
                 self.update = match result {
@@ -1441,12 +1503,20 @@ impl App {
     }
 
     fn shortcut(&mut self, shortcut: Shortcut) {
+        use Shortcut::{Back, CloseTab, Forward, Home, Mini, NewWindow, Reload};
+        if self.win.app.is_some()
+            && !matches!(shortcut, Back | CloseTab | Forward | Shortcut::Fullscreen | Home | Mini | NewWindow | Reload)
+        {
+            return; // In einer App gibt es weder Tabs noch Adressleiste.
+        }
         match shortcut {
+            Shortcut::NewWindow => self.new_window(),
             Shortcut::NewTab => self.open_tab(pages::url("home"), None, false),
             Shortcut::PrivateTab => self.open(pages::url("home"), None, false, true),
             Shortcut::FindTab => self.find_tab(),
-            Shortcut::CloseTab if self.focus == Pane::Tab(SIDE) => self.close_side(),
-            Shortcut::CloseTab => self.close_tab(self.active),
+            Shortcut::CloseTab if self.win.app.is_some() => self.close_window(),
+            Shortcut::CloseTab if self.win.focus == Pane::Tab(SIDE) => self.close_side(),
+            Shortcut::CloseTab => self.close_tab(self.win.active),
             Shortcut::Claude => self.toggle_side(),
             Shortcut::Screen => self.take_screenshot(),
             Shortcut::Downloads => self.show_downloads(),
@@ -1458,18 +1528,18 @@ impl App {
             Shortcut::NextTab => self.step_tab(1),
             Shortcut::PrevTab => self.step_tab(-1),
             Shortcut::Tab(n) => {
-                if let Some(tab) = self.tabs.get(n) {
+                if let Some(tab) = self.win.tabs.get(n) {
                     self.select(tab.id);
                 }
             }
-            Shortcut::LastTab => self.select(self.tabs[self.tabs.len() - 1].id),
-            Shortcut::Address => self.focus_address = true,
+            Shortcut::LastTab => self.select(self.win.tabs[self.win.tabs.len() - 1].id),
+            Shortcut::Address => self.win.focus_address = true,
             Shortcut::Reload => self.reload(),
             Shortcut::Back => self.history_step(false),
             Shortcut::Forward => self.history_step(true),
             Shortcut::Fullscreen => {
-                let on = self.window.fullscreen().is_none();
-                self.window.set_fullscreen(on.then_some(Fullscreen::Borderless(None)));
+                let on = self.win.window.fullscreen().is_none();
+                self.win.window.set_fullscreen(on.then_some(Fullscreen::Borderless(None)));
                 self.layout();
             }
             Shortcut::Settings => self.open_settings(),
@@ -1481,12 +1551,15 @@ impl App {
                 self.set("bookmark_bar", &json!(on));
             }
             Shortcut::Mini => self.mini_player(),
-            Shortcut::Home => self.navigate(self.active, pages::url("home")),
+            Shortcut::Home => {
+                let home = self.win.app.as_ref().map_or_else(|| pages::url("home"), |a| a.url.clone());
+                self.navigate(self.win.active, home);
+            }
         }
     }
 
     fn reload(&mut self) {
-        let active = self.active;
+        let active = self.win.active;
         if let Some(url) = self.tab(active).and_then(|t| t.failed.clone()) {
             return self.navigate(active, url);
         }
@@ -1506,7 +1579,7 @@ impl App {
         let Some(view) = self.view() else { return };
         // Eine vorausgeladene Seite kennt die Startseite nicht, von der aus sie geöffnet wurde.
         if !forward && self.active_tab().was.is_some() && !view.can_go_back().unwrap_or(false) {
-            let id = self.active;
+            let id = self.win.active;
             if let Some(tab) = self.tab(id) {
                 tab.was = None;
             }
@@ -1518,10 +1591,10 @@ impl App {
 
     /// Öffnet eine eingebaute Seite oder zeigt den Tab, in dem sie schon offen ist.
     fn open_page(&mut self, page: &str) {
-        let open = self.tabs.iter().find(|t| pages::is_page(&t.address(), page)).map(|t| t.id);
+        let open = self.win.tabs.iter().find(|t| pages::is_page(&t.address(), page)).map(|t| t.id);
         match open {
             Some(id) => self.select(id),
-            None => self.open_tab(pages::url(page), Some(self.active), false),
+            None => self.open_tab(pages::url(page), Some(self.win.active), false),
         }
     }
 
@@ -1537,7 +1610,7 @@ impl App {
             return;
         }
         // Läuft schon eins, schließt der Knopf es, auch von einem anderen Tab aus.
-        let id = self.tabs.iter().find(|t| t.mini).map_or(self.active, |t| t.id);
+        let id = self.all_tabs().find(|t| t.mini).map_or(self.win.active, |t| t.id);
         let handle = self.shield.content_handle();
         if let Some(view) = self.tab(id).and_then(|t| t.view.as_ref()) {
             platform::run_as_user(&platform::raw(view), &format!("{handle}&&{handle}.mini()"));
@@ -1553,7 +1626,7 @@ impl App {
         let again = tab.translated.is_some();
         tab.translated = Some(from);
         tab.keep = site.map(|s| (s, from));
-        self.dirty = true;
+        self.win.dirty = true;
         if again {
             self.stop_page_translation(id);
         }
@@ -1602,7 +1675,7 @@ impl App {
         if let Some(tab) = self.tab(id) {
             (tab.translated, tab.keep) = (None, None);
         }
-        self.dirty = true;
+        self.win.dirty = true;
     }
 
     fn translate_popup(&self) -> String {
@@ -1618,8 +1691,8 @@ impl App {
     }
 
     fn refresh_translate_popup(&self) {
-        if let Some(popup) = &self.popup
-            && self.popup_request.as_ref().is_some_and(|r| r.kind == "translate")
+        if let Some(popup) = &self.win.popup
+            && self.win.popup_request.as_ref().is_some_and(|r| r.kind == "translate")
         {
             let _ = popup.evaluate_script(&self.translate_popup());
         }
@@ -1668,33 +1741,40 @@ impl App {
     // --- Claude-Seitenleiste -----------------------------------------------------
 
     fn toggle_side(&mut self) {
-        if self.side.is_some() {
+        if self.win.side.is_some() {
             return self.close_side();
         }
-        self.side = Some(Tab::new(SIDE, self.side_url.clone()));
+        // Es gibt sie nur einmal; in einem anderen Fenster schließt sie dafür.
+        let here = self.win.no;
+        self.each(|app| {
+            if app.win.no != here && app.win.side.is_some() {
+                app.close_side();
+            }
+        });
+        self.win.side = Some(Tab::new(SIDE, self.side_url.clone()));
         self.wake(SIDE);
         self.layout();
         if let Some(view) = self.tab(SIDE).and_then(|t| t.view.as_ref()) {
             let _ = view.focus();
         }
-        self.dirty = true;
+        self.win.dirty = true;
     }
 
     /// Gibt den ganzen Speicher der Leiste frei; das Gespräch liegt bei Claude.
     fn close_side(&mut self) {
-        self.gift = None;
-        if let Some(tab) = self.side.take() {
+        self.win.gift = None;
+        if let Some(tab) = self.win.side.take() {
             self.park(tab);
         }
-        self.focus = Pane::Tab(self.active);
+        self.win.focus = Pane::Tab(self.win.active);
         self.layout();
         self.restore_focus();
-        self.dirty = true;
+        self.win.dirty = true;
     }
 
     /// Liest den Text der offenen Seite (oder die Markierung), um ihn Claude zu geben.
     fn read_page(&mut self) {
-        if self.side.is_none() {
+        if self.win.side.is_none() {
             self.toggle_side();
         }
         let web = self.active_tab().shared.url();
@@ -1717,7 +1797,7 @@ impl App {
     /// Fotografiert die offene Seite für Claude. Geschieht nur auf Wunsch des Nutzers:
     /// über den Knopf, das Tastenkürzel oder "@bildschirm" in der Seitenleiste.
     fn take_screenshot(&mut self) {
-        if self.side.is_none() {
+        if self.win.side.is_none() {
             self.toggle_side();
         }
         let proxy = self.proxy.clone();
@@ -1730,17 +1810,17 @@ impl App {
 
     /// Reicht Text oder Bild an die Leiste weiter, sobald dort Claude geladen ist.
     fn deliver(&mut self) {
-        let Some(tab) = &self.side else { return };
+        let Some(tab) = &self.win.side else { return };
         let ready = !tab.loading && site_of(&tab.shared.url()).as_deref() == Some("claude.ai");
         let Some(view) = tab.view.as_ref().filter(|_| ready) else { return };
-        if let Some((kind, content)) = &self.gift {
+        if let Some((kind, content)) = &self.win.gift {
             let panel = self.shield.panel_handle();
             let _ = view.evaluate_script(&format!("{panel}&&{panel}.give({},{})", json!(kind), json!(content)));
         }
     }
 
     fn delivered(&mut self, ok: bool) {
-        let text = match self.gift.take() {
+        let text = match self.win.gift.take() {
             _ if ok => None,
             Some(("text", content)) => {
                 let copied = arboard::Clipboard::new().and_then(|mut c| c.set_text(content)).is_ok();
@@ -1770,14 +1850,16 @@ impl App {
             self.fetch_tile_icon(url, icon);
             self.marks_changed();
         }
-        let _ = self.bar.evaluate_script("transit.ask('bookmark')");
+        let _ = self.win.bar.evaluate_script("transit.ask('bookmark')");
     }
 
     fn marks_changed(&mut self) {
         self.profile.save_bookmarks();
-        self.marks_dirty = true;
-        self.dirty = true;
-        for tab in self.tabs.iter().filter(|t| pages::is_page(&t.shared.url(), "bookmarks")) {
+        self.each(|app| {
+            app.win.marks_dirty = true;
+            app.win.dirty = true;
+        });
+        for tab in self.all_tabs().filter(|t| pages::is_page(&t.shared.url(), "bookmarks")) {
             self.send_bookmarks(tab.id);
         }
     }
@@ -1849,7 +1931,7 @@ impl App {
     fn page_message(&mut self, id: u32, message: &Value) {
         let shield = self.shield.clone();
         let handle = shield.content_handle();
-        let tab = if id == SIDE { self.side.as_mut() } else if self.is_warm(id) { self.warm.as_mut().map(|w| &mut w.tab) } else { self.tabs.iter_mut().find(|t| t.id == id) };
+        let tab = if id == SIDE { self.win.side.as_mut() } else if self.is_warm(id) { self.win.warm.as_mut().map(|w| &mut w.tab) } else { self.win.tabs.iter_mut().find(|t| t.id == id) };
         let Some(tab) = tab else { return };
         let Some(view) = &tab.view else { return };
         let url = tab.shared.url();
@@ -1894,16 +1976,17 @@ impl App {
                     protocol!("painted {id}");
                     tab.painted = true;
                     tab.shared.upgrade_worked(&url);
-                    self.dirty = true;
+                    self.win.dirty = true;
                 }
                 if let (Some(color), Some(site), false) = (color, site_of(&url), private) {
                     self.profile.tones.insert(site, color);
                 }
             }
             Some("background") => tab.shared.expect_background(),
+            Some("app") => self.draft_app(id, url, message),
             Some("video") => {
                 (tab.video, tab.mini) = (message["on"] == true, message["mini"] == true);
-                self.dirty = true;
+                self.win.dirty = true;
             }
             Some("mini_failed") => {
                 let text = match message["why"].as_str() {
@@ -1919,7 +2002,7 @@ impl App {
                     return;
                 }
                 tab.lang = found;
-                self.dirty = true;
+                self.win.dirty = true;
                 let Some(found) = found else { return };
                 // Wer auf einer Website übersetzt, will das auch auf der nächsten Seite dort.
                 let site = site_of(&url);
@@ -1932,7 +2015,7 @@ impl App {
                 let Some(from) = tab.translated else { return };
                 let job = json!({ "tab": id, "run": message["run"], "seq": message["seq"],
                     "pairs": translate::pairs(from), "texts": strings(&message["texts"]) });
-                let _ = self.bar.evaluate_script(&format!("transit.compute({job})"));
+                let _ = self.win.bar.evaluate_script(&format!("transit.compute({job})"));
             }
             Some("icon") => {
                 let href = message["href"].as_str().unwrap_or("");
@@ -1941,7 +2024,7 @@ impl App {
                     return;
                 }
                 tab.icon = href.into();
-                self.dirty = true;
+                self.win.dirty = true;
                 if tab.private {
                     return;
                 }
@@ -1958,20 +2041,20 @@ impl App {
     fn command(&mut self, pane: Pane, cmd: &str, args: &Value) {
         let text = |key: &str| args[key].as_str().unwrap_or("").to_string();
         let id = args["id"].as_u64().unwrap_or(0) as u32;
-        let here = if let Pane::Tab(id) = pane { id } else { self.active };
+        let here = if let Pane::Tab(id) = pane { id } else { self.win.active };
         match cmd {
-            "ready" if pane == Pane::Bar => {
-                self.bar_ready = true;
+            "ready" if matches!(pane, Pane::Bar(_)) => {
+                self.win.bar_ready = true;
                 self.connect_blocker();
-                self.dirty = true;
+                self.win.dirty = true;
             }
-            "ready" if pane == Pane::Popup => {
-                self.popup_ready = true;
-                if let (Some(script), Some(popup)) = (self.popup_script.take(), &self.popup) {
+            "ready" if matches!(pane, Pane::Popup(_)) => {
+                self.win.popup_ready = true;
+                if let (Some(script), Some(popup)) = (self.win.popup_script.take(), &self.win.popup) {
                     let _ = popup.evaluate_script(&script);
                 }
             }
-            "blocker" if pane == Pane::Bar => self.blocker_answered(args["working"] == true),
+            "blocker" if matches!(pane, Pane::Bar(_)) => self.blocker_answered(args["working"] == true),
             "warm" => self.warm_up(text("url")),
             "claude" => self.toggle_side(),
             "claude_page" => self.read_page(),
@@ -1979,11 +2062,11 @@ impl App {
             "tab_popup" => self.tab_popup(id, args["left"].as_f64().unwrap_or(0.0)),
             "tab_action" => self.tab_action(id, &text("action")),
             "move_tab" => {
-                let to = (args["to"].as_u64().unwrap_or(0) as usize).min(self.tabs.len() - 1);
+                let to = (args["to"].as_u64().unwrap_or(0) as usize).min(self.win.tabs.len() - 1);
                 if let Some(from) = self.index(id).filter(|from| *from != to) {
-                    let tab = self.tabs.remove(from);
-                    self.tabs.insert(to, tab);
-                    self.dirty = true;
+                    let tab = self.win.tabs.remove(from);
+                    self.win.tabs.insert(to, tab);
+                    self.win.dirty = true;
                 }
             }
             "insecure" => {
@@ -2017,15 +2100,15 @@ impl App {
                 if let Some(view) = self.view() {
                     platform::stop(&platform::raw(view));
                 }
-                let active = self.active;
+                let active = self.win.active;
                 if let Some(tab) = self.tab(active) {
                     tab.loading = false;
                 }
-                self.dirty = true;
+                self.win.dirty = true;
             }
             "star" => self.star(),
             "mini" => self.mini_player(),
-            "computed" if pane == Pane::Bar => {
+            "computed" if matches!(pane, Pane::Bar(_)) => {
                 let handle = self.shield.translate_handle();
                 if let Some(view) = self.tab(id).and_then(|t| t.view.as_ref()) {
                     let _ = view.evaluate_script(&format!(
@@ -2035,7 +2118,7 @@ impl App {
                 }
             }
             "translate" => {
-                let active = self.active;
+                let active = self.win.active;
                 match translate::known(&text("lang")) {
                     Some(from) if args["on"] == true => self.start_translation(active, from),
                     _ => self.stop_translation(active),
@@ -2086,7 +2169,7 @@ impl App {
             "bookmark_remove" => {
                 let key = args["id"].as_u64();
                 self.profile.bookmarks.list.retain(|b| Some(b.id) != key);
-                if pane == Pane::Popup {
+                if matches!(pane, Pane::Popup(_)) {
                     self.hide_popup();
                 }
                 self.marks_changed();
@@ -2118,24 +2201,29 @@ impl App {
             "window" => match args["action"].as_str() {
                 Some("drag") => {
                     self.hide_popup();
-                    let _ = self.window.drag_window();
+                    let _ = self.win.window.drag_window();
                 }
-                Some("min") => self.window.set_minimized(true),
-                Some("max") => self.window.set_maximized(!self.window.is_maximized()),
-                Some("close") => self.request_quit(),
+                Some("min") => self.win.window.set_minimized(true),
+                Some("max") => self.win.window.set_maximized(!self.win.window.is_maximized()),
+                Some("close") => self.close_window(),
                 _ => {}
             },
+            "tear_tab" => self.tear_tab(id),
+            "app_ask" => self.ask_app(),
+            "app_install" => self.install_app(args),
+            "app_open" => self.open_app(&text("app")),
+            "app_remove" => self.remove_app(&text("app")),
             "suggest" => self.suggest(&text("text"), args),
             "popup" => self.open_popup(&text("kind"), args["right"].as_f64().unwrap_or(0.0)),
             "popup_size" => self.show_popup(args["height"].as_f64().unwrap_or(0.0)),
             "popup_pick" => {
-                if let Some(popup) = &self.popup {
+                if let Some(popup) = &self.win.popup {
                     let _ = popup.evaluate_script(&format!("transit.pick({})", args["index"]));
                 }
             }
             "popup_hide" => {
                 self.hide_popup();
-                if pane == Pane::Popup {
+                if matches!(pane, Pane::Popup(_)) {
                     self.restore_focus();
                 }
             }
@@ -2143,6 +2231,19 @@ impl App {
                 self.hide_popup();
                 match args["action"].as_str() {
                     Some("new_tab") => self.shortcut(Shortcut::NewTab),
+                    Some("new_window") => self.new_window(),
+                    Some("app") => {
+                        let _ = self.win.bar.evaluate_script("transit.ask('app')");
+                    }
+                    Some("app_browser") => {
+                        let url = self.active_tab().address();
+                        self.show_browser(vec![url]);
+                    }
+                    Some("app_drop") => {
+                        if let Some(id) = self.win.app.as_ref().map(|a| a.id.clone()) {
+                            self.remove_app(&id);
+                        }
+                    }
                     Some("reopen") => self.shortcut(Shortcut::Reopen),
                     Some("fullscreen") => self.shortcut(Shortcut::Fullscreen),
                     Some("settings") => self.open_settings(),
@@ -2153,7 +2254,7 @@ impl App {
                         let _ = self.view().map(WebView::print);
                     }
                     Some("free") => {
-                        let n = self.unload(Duration::ZERO, usize::MAX);
+                        let n = self.unload_all(Duration::ZERO, usize::MAX);
                         self.notify(
                             match n {
                                 0 => "Kein Tab, der sich entladen ließe".to_string(),
@@ -2167,7 +2268,7 @@ impl App {
                     Some("history") => self.open_page("history"),
                     Some("bookmarks") => self.open_page("bookmarks"),
                     Some("translate") => {
-                        let _ = self.bar.evaluate_script("transit.ask('translate')");
+                        let _ = self.win.bar.evaluate_script("transit.ask('translate')");
                     }
                     Some("quit") => self.request_quit(),
                     _ => {}
@@ -2193,10 +2294,10 @@ impl App {
                 self.shield_changed();
             }
             "notice" => {
-                if let Some(notice) = self.notice.take() {
+                if let Some(notice) = self.win.notice.take() {
                     self.act(notice.act);
                 }
-                self.dirty = true;
+                self.win.dirty = true;
             }
             "proceed" => {
                 let url = text("url");
@@ -2267,7 +2368,7 @@ impl App {
 
     fn act(&mut self, act: Act) {
         match act {
-            Act::Open(url) => self.open_tab(url, Some(self.active), false),
+            Act::Open(url) => self.open_tab(url, Some(self.win.active), false),
             Act::Reload(id) => {
                 if let Some(view) = self.tab(id).and_then(|t| t.view.as_ref()) {
                     let _ = view.reload();
@@ -2297,14 +2398,14 @@ impl App {
         self.profile.save_settings();
         match key {
             "shield" | "twitch" | "https" | "clean_links" => self.shield_changed(),
-            "bookmark_bar" => {
-                self.marks_dirty = true;
-                self.layout();
-            }
+            "bookmark_bar" => self.each(|app| {
+                app.win.marks_dirty = true;
+                app.layout();
+            }),
             "translate" => self.shield_changed(),
             "updates" if value == true => self.check_update(),
             "preload" => {
-                self.warm = None;
+                self.win.warm = None;
                 self.shield_changed();
             }
             "speed" => self.notify("Gilt ab dem nächsten Start von Transit", Act::None),
@@ -2327,7 +2428,7 @@ impl App {
                 self.profile.save_history();
             }
             "passwords" => {
-                for view in self.tabs.iter().filter_map(|t| t.view.as_ref()) {
+                for view in self.all_tabs().filter_map(|t| t.view.as_ref()) {
                     platform::set_passwords(&platform::raw(view), value == true);
                 }
             }
@@ -2347,18 +2448,19 @@ impl App {
         self.connect_blocker();
         self.refresh_scripts();
         self.refresh_settings_pages();
-        self.dirty = true;
+        self.win.dirty = true;
     }
 
     fn tiles_changed(&mut self) {
         self.profile.save_tiles();
         self.refresh_home_pages();
-        self.dirty = true;
+        self.win.dirty = true;
     }
 
     fn refresh_scripts(&mut self) {
         // Angehaltene Seiten erst aufwecken: auf ihre Antwort würde sonst vergeblich gewartet.
-        for tab in self.tabs.iter_mut().filter(|t| t.suspended) {
+        let wins = std::iter::once(&mut self.win).chain(&mut self.others);
+        for tab in wins.flat_map(|w| &mut w.tabs).filter(|t| t.suspended) {
             tab.suspended = false;
             tab.used = Instant::now();
             if let Some(view) = &tab.view {
@@ -2366,7 +2468,7 @@ impl App {
             }
         }
         let base = self.shield.base_script();
-        for tab in self.tabs.iter().chain(&self.side) {
+        for tab in self.wins().flat_map(|w| w.tabs.iter().chain(&w.side)) {
             let Some(view) = &tab.view else { continue };
             let web = platform::raw(view);
             tab.scripts.reset(&web, &base);
@@ -2387,21 +2489,21 @@ impl App {
     /// Merkt sich, wo die Auswahl erscheinen soll. Sichtbar wird sie, sobald ihr Inhalt
     /// die nötige Höhe gemeldet hat; dafür muss die Breite vorher stimmen.
     fn request_popup(&mut self, kind: &str, left: f64, width: f64, script: &str) {
-        if self.popup.is_none() {
+        if self.win.popup.is_none() {
             let bounds = rect(left, BAR_HEIGHT, width, BAR_HEIGHT);
-            let built = build_ui(&self.host, &self.window, &mut self.context, &self.proxy, Pane::Popup, bounds);
-            self.popup = built.inspect_err(|e| eprintln!("Auswahl: {e}")).ok();
-            self.popup_ready = false;
+            let built = build_ui(&self.win.host, &self.win.window, &mut self.context, &self.proxy, Pane::Popup(self.win.no), false, bounds);
+            self.win.popup = built.inspect_err(|e| eprintln!("Auswahl: {e}")).ok();
+            self.win.popup_ready = false;
         }
-        let Some(popup) = &self.popup else { return };
-        if !self.popup_visible {
+        let Some(popup) = &self.win.popup else { return };
+        if !self.win.popup_visible {
             let _ = popup.set_bounds(rect(left, BAR_HEIGHT, width, BAR_HEIGHT));
         }
-        self.popup_request = Some(PopupRequest { kind: kind.into(), left, width });
-        if self.popup_ready {
+        self.win.popup_request = Some(PopupRequest { kind: kind.into(), left, width });
+        if self.win.popup_ready {
             let _ = popup.evaluate_script(script);
         } else {
-            self.popup_script = Some(script.into());
+            self.win.popup_script = Some(script.into());
         }
     }
 
@@ -2416,7 +2518,7 @@ impl App {
             let seen = self.profile.tiles.iter().map(|t| &t.url).chain(self.profile.history.iter().map(|v| &v.url));
             seen.into_iter().any(|u| site_of(u).as_ref() == Some(&site)).then_some(url)
         });
-        self.wish = known.map(|url| (url, Instant::now()));
+        self.win.wish = known.map(|url| (url, Instant::now()));
         if let Some((text, go)) = &complete {
             // Was Enter öffnet, steht auch in der Liste oben.
             items.retain(|i| i.go != *go);
@@ -2427,7 +2529,7 @@ impl App {
                 go: go.clone(),
             });
         }
-        let _ = self.bar.evaluate_script(&format!(
+        let _ = self.win.bar.evaluate_script(&format!(
             "transit.suggestions({},{},{})",
             json!(input), json!(items), json!(complete)
         ));
@@ -2446,10 +2548,14 @@ impl App {
             _ => 300.0,
         };
         let script = match kind {
-            "menu" => format!("transit.menu({})", json!(self.memory())),
+            "menu" => match &self.win.app {
+                Some(app) => format!("transit.appMenu({})", json!(app.name)),
+                None => format!("transit.menu({},{})", json!(self.memory()), self.can_be_app()),
+            },
+            "app" => "transit.app(null)".into(),
             "downloads" => {
                 self.profile.downloads.fresh = false;
-                self.dirty = true;
+                self.win.dirty = true;
                 self.downloads_script()
             }
             "translate" => self.translate_popup(),
@@ -2479,34 +2585,40 @@ impl App {
     /// Menü eines Tabs in der Leiste.
     fn tab_popup(&mut self, id: u32, left: f64) {
         let Some(index) = self.index(id) else { return };
-        let tab = &self.tabs[index];
+        let tab = &self.win.tabs[index];
         let data = json!({
             "id": id, "muted": tab.muted, "web": tab.address().starts_with("http") && !pages::is_internal(&tab.address()),
-            "others": self.tabs.len() > 1, "right": index + 1 < self.tabs.len(),
+            "windows": self.other_windows(),
+            "others": self.win.tabs.len() > 1, "right": index + 1 < self.win.tabs.len(),
         });
         self.request_popup("tab", left, 250.0, &format!("transit.tab({data})"));
     }
 
     fn tab_action(&mut self, id: u32, action: &str) {
         self.hide_popup();
+        if let Some(to) = action.strip_prefix("to:").and_then(|n| n.parse().ok()) {
+            return self.send_tab(id, to, usize::MAX);
+        }
         let Some(index) = self.index(id) else { return };
         match action {
             "reload" => {
                 self.select(id);
                 self.reload();
             }
-            "duplicate" => self.open_tab(self.tabs[index].address(), Some(id), false),
+            "duplicate" => self.open_tab(self.win.tabs[index].address(), Some(id), false),
             "mute" => {
-                let tab = &mut self.tabs[index];
+                let tab = &mut self.win.tabs[index];
                 tab.muted = !tab.muted;
                 if let Some(view) = &tab.view {
                     platform::set_muted(&platform::raw(view), tab.muted);
                 }
-                self.dirty = true;
+                self.win.dirty = true;
             }
             "close" => self.close_tab(id),
+            "window" if self.win.tabs.len() > 1 => self.tear_tab(id),
             "others" | "right" => {
                 let gone: Vec<_> = self
+                    .win
                     .tabs
                     .iter()
                     .enumerate()
@@ -2523,23 +2635,24 @@ impl App {
     /// Offene Tabs nach Titel oder Adresse durchsuchen.
     fn find_tab(&mut self) {
         let tabs: Vec<_> = self
+            .win
             .tabs
             .iter()
             .map(|t| {
                 json!({ "id": t.id, "title": t.title, "icon": t.icon, "asleep": t.view.is_none(),
-                    "url": pages::display(&t.address()), "on": t.id == self.active })
+                    "url": pages::display(&t.address()), "on": t.id == self.win.active })
             })
             .collect();
-        let size = self.window.inner_size().to_logical::<f64>(self.window.scale_factor());
-        let _ = self.bar.evaluate_script("transit.popupOpened('find')");
+        let size = self.win.window.inner_size().to_logical::<f64>(self.win.window.scale_factor());
+        let _ = self.win.bar.evaluate_script("transit.popupOpened('find')");
         self.request_popup("find", ((size.width - 460.0) / 2.0).max(0.0), 460.0, &format!("transit.find({})", json!(tabs)));
     }
 
     fn show_downloads(&mut self) {
         // Unter dem Knopf: rechts davon liegen nur noch Claude und Menü.
-        let size = self.window.inner_size().to_logical::<f64>(self.window.scale_factor());
+        let size = self.win.window.inner_size().to_logical::<f64>(self.win.window.scale_factor());
         let right = size.width - 2.0 * self.edges().0 - 8.0;
-        let _ = self.bar.evaluate_script("transit.popupOpened('downloads')");
+        let _ = self.win.bar.evaluate_script("transit.popupOpened('downloads')");
         self.open_popup("downloads", right);
     }
 
@@ -2581,7 +2694,7 @@ impl App {
                 }
                 "check" => {
                     self.hide_popup();
-                    let tab = self.tabs.iter().find(|t| t.id == d.tab).unwrap_or(self.active_tab());
+                    let tab = self.all_tabs().find(|t| t.id == d.tab).unwrap_or(self.active_tab());
                     if let Some(view) = &tab.view {
                         platform::show_download_check(&platform::raw(view));
                     }
@@ -2595,11 +2708,11 @@ impl App {
             }
         }
         self.profile.save_downloads();
-        self.dirty = true;
+        self.win.dirty = true;
     }
 
     fn show(&self, id: u32, script: &str) {
-        let tab = self.tabs.iter().find(|t| t.id == id);
+        let tab = self.all_tabs().find(|t| t.id == id);
         if let Some(tab) = tab.filter(|t| pages::is_internal(&t.shared.url()))
             && let Some(view) = &tab.view
         {
@@ -2610,7 +2723,7 @@ impl App {
     fn send_home(&self, id: u32) {
         let s = &self.profile.settings;
         let data = json!({ "tiles": self.profile.tiles, "background": s.background, "show_tiles": s.show_tiles, "animated": s.animations,
-            "private": self.tabs.iter().any(|t| t.id == id && t.private) });
+            "private": self.all_tabs().any(|t| t.id == id && t.private) });
         self.show(id, &format!("window.transit&&transit.home&&transit.home({data})"));
     }
 
@@ -2646,6 +2759,7 @@ impl App {
             "updating": self.updating,
             "has_passwords": platform::HAS_PASSWORDS,
             "can_install": platform::CAN_INSTALL,
+            "apps": self.profile.apps.iter().map(|a| (&a.id, &a.name, &a.url)).collect::<Vec<_>>(),
             "installed": platform::is_installed(),
             "is_default": platform::is_default(),
             "news": news,
@@ -2659,30 +2773,35 @@ impl App {
     }
 
     fn refresh_settings_pages(&self) {
-        for tab in self.tabs.iter().filter(|t| pages::is_page(&t.shared.url(), "settings")) {
+        for tab in self.all_tabs().filter(|t| pages::is_page(&t.shared.url(), "settings")) {
             self.send_settings(tab.id);
         }
     }
 
     fn refresh_home_pages(&self) {
-        for tab in self.tabs.iter().filter(|t| pages::is_page(&t.shared.url(), "home")) {
+        for tab in self.all_tabs().filter(|t| pages::is_page(&t.shared.url(), "home")) {
             self.send_home(tab.id);
         }
     }
 
     /// Überträgt den Zustand in die Leiste, höchstens einmal je Runde der Hauptschleife.
     pub fn push_state(&mut self) {
-        if !self.bar_ready || self.tabs.is_empty() {
+        self.each(Self::push_window);
+    }
+
+    fn push_window(&mut self) {
+        if !self.win.bar_ready || self.win.tabs.is_empty() {
             return;
         }
-        if self.dirty && self.pushed.elapsed() >= PUSH_EVERY {
-            self.dirty = false;
-            self.pushed = Instant::now();
+        if self.win.dirty && self.win.pushed.elapsed() >= PUSH_EVERY {
+            self.win.dirty = false;
+            self.win.pushed = Instant::now();
             let tab = self.active_tab();
             let url = tab.address();
             let view = tab.view.as_ref();
             let web = !pages::is_internal(&url) && url.starts_with("http");
             let tabs: Vec<_> = self
+                .win
                 .tabs
                 .iter()
                 .map(|t| json!({ "id": t.id, "title": t.title, "icon": t.icon, "loading": t.loading && !t.painted, "asleep": t.view.is_none(), "was": t.was,
@@ -2690,7 +2809,7 @@ impl App {
                 .collect();
             let state = json!({
                 "tabs": tabs,
-                "active": self.active,
+                "active": self.win.active,
                 "url": pages::display(&url),
                 "site": web,
                 "back": view.is_some_and(|v| tab.was.is_some() || v.can_go_back().unwrap_or(false)),
@@ -2699,77 +2818,102 @@ impl App {
                 "waiting": tab.loading && !tab.painted,
                 "animated": self.profile.settings.animations,
                 "starred": web && self.profile.bookmarks.find(&url).is_some(),
-                "video": platform::HAS_MINI && (tab.video || self.tabs.iter().any(|t| t.mini)),
-                "mini": self.tabs.iter().any(|t| t.mini),
+                "video": platform::HAS_MINI && (tab.video || self.all_tabs().any(|t| t.mini)),
+                "mini": self.all_tabs().any(|t| t.mini),
                 "lang": tab.lang.map(translate::name),
                 "translated": tab.translated.is_some(),
                 "translating": tab.translated.is_some() && self.model.is_some(),
                 "shield": self.shield.active_for(&url),
                 "blocked": tab.shared.blocked.load(Ordering::Relaxed),
-                "claude": self.side.is_some(),
+                "claude": self.win.side.is_some(),
+                "app": self.win.app.as_ref().map(|a| json!({ "name": a.name, "away": site_of(&url) != site_of(&a.url) })),
                 "private": tab.private,
                 "downloads": {
                     "active": self.profile.downloads.active(),
                     "progress": self.profile.downloads.progress(),
                     "fresh": self.profile.downloads.fresh,
                 },
-                "maximized": self.window.is_maximized(),
-                "notice": self.notice.as_ref().map(|n| &n.text),
+                "maximized": self.win.window.is_maximized(),
+                "notice": self.win.notice.as_ref().map(|n| &n.text),
             });
-            self.window.set_title(&format!("{} – Transit", tab.title));
-            let _ = self.bar.evaluate_script(&format!("transit.state({state})"));
-            if let Some(popup) = &self.popup
-                && self.popup_visible
-                && self.popup_request.as_ref().is_some_and(|r| r.kind == "downloads")
+            let title = match &self.win.app {
+                Some(app) if tab.title.is_empty() => app.name.clone(),
+                Some(_) => tab.title.clone(),
+                None => format!("{} – Transit", tab.title),
+            };
+            self.win.window.set_title(&title);
+            let _ = self.win.bar.evaluate_script(&format!("transit.state({state})"));
+            if let Some(popup) = &self.win.popup
+                && self.win.popup_visible
+                && self.win.popup_request.as_ref().is_some_and(|r| r.kind == "downloads")
             {
                 let _ = popup.evaluate_script(&self.downloads_script());
             }
         }
-        if std::mem::take(&mut self.marks_dirty) {
-            let shown = self.bar_height() > BAR_HEIGHT;
+        if std::mem::take(&mut self.win.marks_dirty) {
+            let shown = self.win.app.is_none() && self.bar_height() > BAR_HEIGHT;
             let data = json!({ "shown": shown, "list": if shown { json!(self.profile.bookmarks.list) } else { json!([]) },
                 "folders": self.profile.bookmarks.folders });
-            let _ = self.bar.evaluate_script(&format!("transit.marks({data})"));
+            let _ = self.win.bar.evaluate_script(&format!("transit.marks({data})"));
             // Die erste oder letzte Zeile verschiebt die Seite darunter.
             self.layout();
         }
-        if std::mem::take(&mut self.focus_address) && !self.page_fullscreen {
-            let _ = self.bar.focus();
-            let _ = self.bar.evaluate_script("transit.focus()");
+        if std::mem::take(&mut self.win.focus_address) && !self.win.page_fullscreen {
+            let _ = self.win.bar.focus();
+            let _ = self.win.bar.evaluate_script("transit.focus()");
         }
     }
 
     // --- Sichern ---------------------------------------------------------------
 
     fn save_session(&mut self) {
-        let kept: Vec<_> = self
-            .tabs
-            .iter()
-            .filter(|t| !t.private)
-            .map(|t| (t.id, t.address()))
-            .filter(|(_, url)| !pages::is_page(url, "blocked"))
-            .collect();
-        let session = &mut self.profile.session;
-        if self.profile.settings.restore_session {
-            session.active = kept.iter().position(|(id, _)| *id == self.active).unwrap_or(0);
-            session.tabs = kept.into_iter().map(|(_, url)| url).collect();
-        } else {
-            session.tabs.clear();
-        }
-        if self.window.fullscreen().is_none() {
-            let maximized = self.window.is_maximized();
-            let size = self.window.inner_size().to_logical::<f64>(self.window.scale_factor());
-            session.window = match session.window {
-                // Die Größe vor dem Maximieren behalten.
+        let mut saved = Vec::new();
+        let first = self.profile.session.window;
+        self.each(|app| {
+            if app.win.app.is_some() {
+                return;
+            }
+            let kept: Vec<_> = app
+                .win
+                .tabs
+                .iter()
+                .filter(|t| !t.private)
+                .map(|t| (t.id, t.address()))
+                .filter(|(_, url)| !pages::is_page(url, "blocked"))
+                .collect();
+            let maximized = app.win.window.is_maximized();
+            let size = app.win.window.inner_size().to_logical::<f64>(app.win.window.scale_factor());
+            let window = match first {
+                // Die Größe vor dem Maximieren oder dem Vollbild behalten.
                 Some((w, h, _)) if maximized => Some((w, h, true)),
+                old if app.win.window.fullscreen().is_some() => old,
                 _ => Some((size.width, size.height, maximized)),
             };
+            saved.push(profile::SavedWindow {
+                active: kept.iter().position(|(id, _)| *id == app.win.active).unwrap_or(0),
+                tabs: kept.into_iter().map(|(_, url)| url).collect(),
+                window,
+            });
+        });
+        if saved.is_empty() {
+            return; // Nur Apps offen: die letzte Browser-Sitzung bleibt, wie sie war.
+        }
+        let main = saved.remove(0);
+        let session = &mut self.profile.session;
+        session.window = main.window;
+        if self.profile.settings.restore_session {
+            (session.tabs, session.active) = (main.tabs, main.active);
+            session.more = saved.into_iter().filter(|w| !w.tabs.is_empty()).collect();
+        } else {
+            session.tabs.clear();
+            session.more.clear();
         }
         self.profile.save_session();
     }
 
     pub fn save(&mut self) {
         self.save_session();
+        self.each(|app| app.remember_app_size());
         self.profile.save_history();
         self.profile.save_settings();
         self.profile.save_tones();
@@ -2806,12 +2950,13 @@ fn build_ui(
     context: &mut WebContext,
     proxy: &EventLoopProxy<Ev>,
     pane: Pane,
+    first: bool,
     bounds: Rect,
 ) -> Result<WebView, Box<dyn std::error::Error>> {
     let messages = proxy.clone();
     let builder = WebViewBuilder::new_with_web_context(context)
         .with_background_color(STRIP)
-        .with_visible(pane == Pane::Bar)
+        .with_visible(matches!(pane, Pane::Bar(_)))
         .with_focused(false)
         .with_bounds(bounds)
         .with_ipc_handler(move |r| {
@@ -2821,10 +2966,10 @@ fn build_ui(
         .with_navigation_handler(|url| pages::is_internal(&url))
         .with_new_window_req_handler(|_, _| NewWindowResponse::Deny)
         .with_url(pages::url(match pane {
-            Pane::Bar => "bar",
+            Pane::Bar(_) => "bar",
             _ => "popup",
         }));
-    let view = host.build(window, with_pages(builder, pane == Pane::Bar), pane)?;
+    let view = host.build(window, with_pages(builder, first), pane)?;
     platform::attach_common(&view, pane, proxy)?;
     Ok(view)
 }

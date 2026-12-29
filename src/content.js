@@ -117,6 +117,16 @@
     } catch (e) { send({ t: 'mini_failed', why: String(e && e.name) }); }
   };
 
+  // --- Als App ablegen ----------------------------------------------------------------
+  const app = () => {
+    const size = l => (l.sizes && l.sizes.value.includes('any') ? 512 : parseInt(l.sizes && l.sizes.value) || 0);
+    const icons = [...document.querySelectorAll('link[rel~="apple-touch-icon"], link[rel~="icon"]')]
+      .sort((a, b) => /apple/.test(b.rel) - /apple/.test(a.rel) || size(b) - size(a)).map(l => l.href);
+    const name = document.querySelector('meta[name="application-name"], meta[property="og:site_name"]');
+    send({ t: 'app', title: (name && name.content) || document.title || host,
+      manifest: (document.querySelector('link[rel~="manifest"]') || {}).href || '', icons: [...icons, location.origin + '/favicon.ico'] });
+  };
+
   // --- Sprache der Seite ---------------------------------------------------------------
   // Eine Textprobe reicht dem Browser, um das Übersetzen anzubieten. Sie bleibt auf dem PC.
   if ('$TRANSLATE') {
@@ -325,6 +335,7 @@
   Object.defineProperty(window, HANDLE, {
     value: Object.freeze({
       mini,
+      app,
       css: addCss,
       rules(css, filters, wantsGeneric) {
         addCss(css);

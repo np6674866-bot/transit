@@ -36,6 +36,14 @@ const drag = e => {
   if (!(e.buttons & 1) || !held.node.isConnected) return drop();
   if (!held.moving && Math.abs(e.clientX - held.start) < 6) return;
   held.moving = true;
+  // Weit genug aus der Leiste gezogen: Der Tab bekommt ein eigenes Fenster, das der Maus folgt.
+  if (e.clientY > 76 || e.clientY < -30 || e.clientX < -50 || e.clientX > innerWidth + 50) {
+    const { node, id } = held;
+    drop();
+    node.classList.add('torn');
+    setTimeout(() => node.classList.remove('torn'), 1200);
+    return send('tear_tab', { id });
+  }
   held.x = e.clientX;
   follow();
 };
@@ -141,6 +149,17 @@ window.transit = {
     state = next;
     document.body.classList.toggle('still', !state.animated);
     document.body.classList.toggle('private', !!state.private);
+    document.body.classList.toggle('app', !!state.app);
+    for (const id of ['#app-bar', '#app-menu']) $(id).hidden = !state.app;
+    $('#app-mini').hidden = !state.app || !state.video;
+    if (state.app) {
+      const title = state.tabs[0]?.title || state.app.name;
+      // Führt ein Link aus der App hinaus, etwa zu einer Anmeldung, steht da, wo man ist.
+      $('#app-name').textContent = $('#app-name').title = state.app.away ? state.url : title;
+      $('#app-back').disabled = !state.back;
+      $('#app-notice').hidden = !state.notice;
+      $('#app-notice').textContent = state.notice || '';
+    }
     renderTabs(first);
     if (held) { held.asked = undefined; follow(); }
     renderProgress(moved);
@@ -217,7 +236,7 @@ window.transit = {
   },
   // Öffnet eine Auswahl unter ihrem Knopf, auch wenn der gerade nicht zu sehen ist.
   ask(kind) {
-    const node = { bookmark: '#star', translate: '#translate' }[kind];
+    const node = { bookmark: '#star', translate: '#translate', app: '#menu' }[kind];
     popup = '';
     $(node).hidden = false;
     showPopup(kind, $(node));
@@ -314,13 +333,18 @@ $('#claude-screen').onclick = () => send('claude_screen');
 $('#downloads').onclick = e => showPopup('downloads', e.currentTarget);
 $('#mini').onclick = () => send('mini');
 $('#translate').onclick = e => (state.translated && !state.translating ? send('translate', { on: false }) : showPopup('translate', e.currentTarget));
+$('#app-back').onclick = () => send('back');
+$('#app-reload').onclick = () => send('reload');
+$('#app-mini').onclick = () => send('mini');
+$('#app-notice').onclick = () => send('notice');
+$('#app-menu').onclick = e => showPopup('menu', e.currentTarget);
 $('#menu').onclick = e => showPopup('menu', e.currentTarget);
 $('#shield').onclick = e => showPopup('shield', e.currentTarget);
 $('#notice').onclick = () => send('notice');
 document.querySelectorAll('.win').forEach(b => { b.onclick = () => send('window', { action: b.dataset.win }); });
 
 document.onmousedown = e => {
-  if (popup && popup !== 'suggest' && !e.target.closest('#menu, #shield, #downloads, #star, #translate, #marks')) hidePopup();
+  if (popup && popup !== 'suggest' && !e.target.closest('#menu, #shield, #downloads, #star, #translate, #marks, #app-menu')) hidePopup();
   if (e.button !== 0 || e.target.closest('button, input, .tab')) return;
   e.preventDefault();
   send('window', { action: e.detail === 2 ? 'max' : 'drag' });

@@ -1,4 +1,11 @@
 body { display: grid; grid-template-rows: 38px 46px; height: 84px; overflow: hidden; -webkit-user-select: none; user-select: none; background: var(--strip); }
+body.app { grid-template-rows: 38px; height: 38px; }
+body.app #tools, body.app #tabs, body.app #new, body.app #marks { display: none; }
+#app-bar { display: flex; align-items: center; gap: 2px; min-width: 0; }
+#app-bar .tool, #app-mini, #app-menu { width: 30px; height: 28px; }
+#app-menu svg { stroke-width: 2.6; }
+#app-name { margin-left: 8px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: #c9c9cd; }
+#app-notice { flex: none; max-width: 300px; margin-left: 12px; padding: 3px 10px; border-radius: 7px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; background: var(--raised); color: var(--chalk); }
 body.marks { grid-template-rows: 38px 46px 32px; height: 116px; }
 .gap { flex: 1; align-self: stretch; }
 #strip { display: flex; align-items: center; min-width: 0; padding-left: 6px; }
@@ -61,6 +68,7 @@ body.marks { grid-template-rows: 38px 46px 32px; height: 116px; }
 .tab .snd:hover { background: #ffffff26; }
 .tab.private { color: #cbb8f5; }
 .tab.private.on { background: #4b3f6b; color: #fff; }
+.tab.torn { opacity: .35 !important; }
 .tab.drag { z-index: 2; transition: none; opacity: .92; }
 body.private #field { border-color: #6b57a0; }
 .tab.asleep { opacity: .55; }

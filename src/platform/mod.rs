@@ -41,6 +41,7 @@ pub enum Shortcut {
     Bookmarks,
     BookmarkBar,
     Mini,
+    NewWindow,
 }
 
 pub mod key {
@@ -69,7 +70,7 @@ impl Shortcut {
                 (key::COMMA, _) => Self::Settings,
                 (_, Some('T')) if shift => Self::Reopen,
                 (_, Some('N')) if shift => Self::PrivateTab,
-                (_, Some('N')) => Self::NewTab,
+                (_, Some('N')) => Self::NewWindow,
                 (_, Some('A')) if shift => Self::FindTab,
                 (_, Some('T')) => Self::NewTab,
                 (_, Some('W')) => Self::CloseTab,

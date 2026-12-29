@@ -9,7 +9,7 @@ use std::{
     time::Duration,
 };
 
-use tao::{event_loop::EventLoopProxy, window::Window};
+use tao::{event_loop::EventLoopProxy, platform::windows::WindowExtWindows, window::Window};
 use webview2_com::{Microsoft::Web::WebView2::Win32::*, *};
 use windows::{
     Win32::{
@@ -26,10 +26,10 @@ use windows::{
             },
         },
         UI::{
-            Input::KeyboardAndMouse::{GetKeyState, GetLastInputInfo, LASTINPUTINFO, VK_CONTROL, VK_MENU, VK_SHIFT},
+            Input::KeyboardAndMouse::{GetAsyncKeyState, GetKeyState, GetLastInputInfo, LASTINPUTINFO, VK_CONTROL, VK_LBUTTON, VK_MENU, VK_RBUTTON, VK_SHIFT},
             Shell::{SHCreateMemStream, ShellExecuteW},
             WindowsAndMessaging::{
-                CallWindowProcW, EnumThreadWindows, GWLP_WNDPROC, GetClassNameW, GetForegroundWindow, GetWindowLongPtrW,
+                CallWindowProcW, EnumThreadWindows, GWLP_WNDPROC, GetClassNameW, GetForegroundWindow, GetSystemMetrics, GetWindowLongPtrW, SM_SWAPBUTTON,
                 GetWindowThreadProcessId, PostMessageW, RegisterWindowMessageW, SetWindowLongPtrW, WM_CLOSE, WNDPROC,
                 HWND_TOP, IDOK, MB_ICONINFORMATION, MB_OK, MB_OKCANCEL, MessageBoxW, SW_SHOWNORMAL,
                 SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetWindowPos,
@@ -107,8 +107,17 @@ pub struct Host {
 }
 
 impl Host {
-    pub fn new(_window: &Window, _proxy: &EventLoopProxy<Ev>, speed: &str) -> Self {
-        Self { args: engine_args(speed), ..Self::default() }
+    /// Alle Fenster teilen sich eine Engine; weitere übernehmen sie samt Schaltern vom ersten.
+    pub fn new(_window: &Window, _proxy: &EventLoopProxy<Ev>, speed: &str, _no: u32, sibling: Option<&Self>) -> Self {
+        sibling.map_or_else(
+            || Self { args: engine_args(speed), ..Self::default() },
+            |s| Self { args: s.args.clone(), engine: s.engine.clone() },
+        )
+    }
+
+    /// Hängt eine Ansicht aus einem anderen Fenster hierher um; die Seite läuft dabei weiter.
+    pub fn adopt(&self, window: &Window, view: &WebView) -> wry::Result<()> {
+        view.reparent(window.hwnd())
     }
 
     pub fn build(&self, window: &Window, builder: WebViewBuilder, pane: Pane) -> wry::Result<WebView> {
@@ -117,7 +126,7 @@ impl Host {
             .with_browser_extensions_enabled(true)
             .with_scroll_bar_style(ScrollBarStyle::FluentOverlay)
             .with_browser_accelerator_keys(matches!(pane, Pane::Tab(_)))
-            .with_default_context_menus(!matches!(pane, Pane::Popup))
+            .with_default_context_menus(!matches!(pane, Pane::Popup(_)))
             .with_theme(wry::Theme::Dark);
         if let Some(engine) = self.engine.get() {
             builder = builder.with_environment(engine.clone());
@@ -268,7 +277,7 @@ pub fn attach_common(view: &WebView, pane: Pane, proxy: &EventLoopProxy<Ev>) -> 
                     (down(VK_CONTROL.0.into()), down(VK_SHIFT.0.into()), down(VK_MENU.0.into()));
                 if let Some(shortcut) = Shortcut::from_key(code, ctrl, shift, alt) {
                     args.SetHandled(true)?;
-                    let _ = keys.send_event(Ev::Key(shortcut));
+                    let _ = keys.send_event(Ev::Key(pane, shortcut));
                 }
                 Ok(())
             })),
@@ -1026,5 +1035,13 @@ pub fn run_as_user(web: &Raw, script: &str) {
     unsafe {
         let done = CallDevToolsProtocolMethodCompletedHandler::create(Box::new(|_, _| Ok(())));
         let _ = web.CallDevToolsProtocolMethod(w!("Runtime.evaluate"), &HSTRING::from(request), &done);
+    }
+}
+
+/// Ist die Maustaste zum Ziehen gedrückt? Bei vertauschten Tasten ist es die rechte.
+pub fn mouse_down() -> bool {
+    unsafe {
+        let swapped = GetSystemMetrics(SM_SWAPBUTTON) != 0;
+        GetAsyncKeyState(if swapped { VK_RBUTTON } else { VK_LBUTTON }.0.into()) < 0
     }
 }

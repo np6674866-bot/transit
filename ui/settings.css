@@ -29,3 +29,4 @@ li { display: flex; align-items: center; gap: 4px; padding-left: 10px; backgroun
 main li button { height: 28px; width: 28px; padding: 4px; border: 0; }
 li.none { background: none; color: var(--muted); padding: 5px 0; }
 footer { margin-top: 40px; color: var(--muted); font-size: 12.5px; }
+.pair { display: flex; gap: 8px; flex: none; }

@@ -4,6 +4,8 @@ const done = () => { reported = box.offsetHeight; send('popup_size', { height: M
 // Fängt spätere Änderungen ab, etwa wenn sich der Text in der Breite anders umbricht.
 let reported = 0;
 new ResizeObserver(() => { if (box.childElementCount && box.offsetHeight !== reported) done(); }).observe(box);
+// Passt ein langes Menü nicht ins Fenster, lässt es sich scrollen.
+addEventListener('resize', () => document.documentElement.classList.toggle('scroll', box.offsetHeight > innerHeight + 1));
 const row = (iconName, label, props, ...rest) =>
   el('button', { className: 'row', ...props }, icon(iconName), el('span', { textContent: label }), ...rest);
 
@@ -72,11 +74,12 @@ window.transit = {
     box.animate([{ opacity: 0, transform: 'translateY(-7px)' }, { opacity: 1, transform: 'none' }], { duration: 130, easing: 'cubic-bezier(.2,.8,.2,1)' });
   },
   pick(index) { [...box.children].forEach((n, i) => n.classList.toggle('on', i === index)); },
-  menu(memory) {
+  menu(memory, app) {
     const item = (iconName, label, cmd, key = '') =>
       row(iconName, label, { onclick: () => send('menu', { action: cmd }) }, el('kbd', { textContent: key }));
     box.replaceChildren(
       item('plus', 'Neuer Tab', 'new_tab', 'Strg+T'),
+      item('window', 'Neues Fenster', 'new_window', 'Strg+N'),
       item('mask', 'Neuer privater Tab', 'private', 'Strg+Umschalt+N'),
       item('reload', 'Tab wieder öffnen', 'reopen', 'Strg+Umschalt+T'),
       item('search', 'Tabs durchsuchen', 'find', 'Strg+Umschalt+A'),
@@ -88,12 +91,66 @@ window.transit = {
       item('clock', 'Verlauf', 'history', 'Strg+H'),
       item('star', 'Lesezeichen', 'bookmarks', 'Strg+Umschalt+O'),
       item('translate', 'Seite übersetzen', 'translate'),
+      ...(app ? [item('app', 'Als App ablegen …', 'app')] : []),
       item('broom', 'Speicher freigeben', 'free', memory ? `${memory} MB` : ''),
       el('hr'),
       item('gear', 'Einstellungen', 'settings', 'Strg+,'),
       item('close', 'Beenden', 'quit'),
     );
     done();
+  },
+  appMenu(name) {
+    const item = (iconName, label, cmd, key = '') =>
+      row(iconName, label, { onclick: () => send('menu', { action: cmd }) }, el('kbd', { textContent: key }));
+    box.replaceChildren(
+      item('out', 'Im Browser öffnen', 'app_browser'),
+      item('max', 'Vollbild', 'fullscreen', 'F11'),
+      item('print', 'Drucken', 'print', 'Strg+P'),
+      el('hr'),
+      item('trash', `${name} entfernen`, 'app_drop'),
+    );
+    done();
+  },
+  // Erst ohne Angaben, dann mit dem, was die Website über sich verrät.
+  app(draft) {
+    if (!draft) send('app_ask');
+    const name = el('input', { type: 'text', value: draft?.name ?? '', maxLength: 60, ariaLabel: 'Name', disabled: !draft });
+    const face = el('canvas', { width: 256, height: 256, className: 'face' });
+    const add = el('button', { className: 'main', textContent: 'Ablegen', disabled: true });
+    box.replaceChildren(el('div', { className: 'form' },
+      el('h1', { textContent: 'Als App ablegen' }),
+      el('div', { className: 'app' }, face, name),
+      el('p', { textContent: 'Öffnet sich danach in einem eigenen Fenster, mit Symbol im Startmenü und auf dem Desktop. Transit wird dafür fest installiert.' }),
+      el('div', { className: 'buttons' }, el('button', { className: 'plain', textContent: 'Abbrechen', onclick: () => send('popup_hide') }), add)));
+    done();
+    if (!draft) return;
+    const paint = async size => {
+      const c = el('canvas', { width: size, height: size }), g = c.getContext('2d');
+      g.imageSmoothingQuality = 'high';
+      const picture = draft.icon && await new Promise(ok => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = draft.icon; });
+      // Winzige Symbole würden aufgeblasen nur verschwimmen; dann lieber ein Buchstabe.
+      if (picture && (picture.naturalWidth >= 48 || !picture.naturalWidth || /svg/.test(draft.icon.slice(0, 30)))) {
+        g.drawImage(picture, 0, 0, size, size);
+      } else {
+        const letter = (name.value.trim()[0] || '?').toUpperCase();
+        const hue = [...draft.url].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 360, 7);
+        g.fillStyle = `hsl(${hue} 45% 38%)`;
+        g.beginPath(); g.roundRect(size * .04, size * .04, size * .92, size * .92, size * .22); g.fill();
+        g.fillStyle = '#fff'; g.font = `600 ${size * .56}px "Segoe UI", sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.fillText(letter, size / 2, size * .54);
+      }
+      return c;
+    };
+    paint(256).then(c => face.getContext('2d').drawImage(c, 0, 0));
+    add.disabled = false;
+    add.onclick = async () => {
+      add.disabled = true;
+      const images = {};
+      for (const size of [256, 64, 48, 32, 24, 16]) images[size] = (await paint(size)).toDataURL('image/png').split(',')[1];
+      send('app_install', { name: name.value, url: draft.url, images });
+    };
+    name.onkeydown = e => { if (e.key === 'Enter') add.click(); };
+    name.select();
   },
   downloads(list) {
     if (!box.querySelector('.files')) {
@@ -125,6 +182,8 @@ window.transit = {
     box.replaceChildren(
       ...item('reload', 'Neu laden', 'reload', t.web),
       ...item('copy', 'Duplizieren', 'duplicate'),
+      ...item('window', 'In neues Fenster', 'window', t.others),
+      ...t.windows.flatMap(([no, title]) => item('out', `Zu „${title.slice(0, 22)}${title.length > 22 ? '…' : ''}“`, `to:${no}`)),
       ...item(t.muted ? 'sound' : 'silent', t.muted ? 'Ton an' : 'Stummschalten', 'mute', t.web),
       el('hr'),
       ...item('close', 'Schließen', 'close'),

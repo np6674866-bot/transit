@@ -11,7 +11,7 @@ use std::{
 
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
-use crate::{downloads::Downloads, lists::write_atomic, pages, shield};
+use crate::{apps::WebApp, downloads::Downloads, lists::write_atomic, pages, shield};
 
 /// Stand der Einstellungen; ältere werden beim Laden angepasst.
 const REVISION: u32 = 4;
@@ -229,6 +229,17 @@ pub struct Session {
     pub active: usize,
     /// Breite, Höhe, maximiert.
     pub window: Option<(f64, f64, bool)>,
+    /// Weitere Fenster neben dem ersten.
+    pub more: Vec<SavedWindow>,
+}
+
+/// Ein weiteres Browserfenster der letzten Sitzung.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SavedWindow {
+    pub tabs: Vec<String>,
+    pub active: usize,
+    pub window: Option<(f64, f64, bool)>,
 }
 
 /// Schreibt Dateien nacheinander in einem eigenen Thread. Virenscanner machen jeden
@@ -271,6 +282,7 @@ pub struct Profile {
     pub settings: Settings,
     pub tiles: Vec<Tile>,
     pub bookmarks: Bookmarks,
+    pub apps: Vec<WebApp>,
     pub history: Vec<Visit>,
     pub session: Session,
     pub downloads: Downloads,
@@ -296,6 +308,7 @@ impl Profile {
                 ]
             }),
             bookmarks: load(&dir, "bookmarks.json").unwrap_or_default(),
+            apps: load(&dir, "apps.json").unwrap_or_default(),
             history: clean_history(load(&dir, "history.json").unwrap_or_default()),
             session: load(&dir, "session.json").unwrap_or_default(),
             downloads: Downloads::restore(load(&dir, "downloads.json").unwrap_or_default()),
@@ -321,6 +334,9 @@ impl Profile {
     }
     pub fn save_bookmarks(&self) {
         self.save("bookmarks.json", &self.bookmarks);
+    }
+    pub fn save_apps(&self) {
+        self.save("apps.json", &self.apps);
     }
     pub fn save_history(&self) {
         self.save("history.json", &self.history);

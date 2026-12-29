@@ -3,6 +3,7 @@
 
 mod address;
 mod app;
+mod apps;
 mod downloads;
 mod lists;
 mod omnibox;
@@ -34,15 +35,16 @@ use std::{
 };
 
 use tao::{
-    event::{Event, StartCause, WindowEvent},
+    event::{Event, StartCause},
     event_loop::{ControlFlow, EventLoopBuilder},
 };
 
 /// Eine der Ansichten im Fenster.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Pane {
-    Bar,
-    Popup,
+    /// Leiste und Menü tragen die Nummer ihres Fensters.
+    Bar(u32),
+    Popup(u32),
     Tab(u32),
 }
 
@@ -53,7 +55,7 @@ pub const SIDE: u32 = 0;
 pub enum Ev {
     /// Nachricht einer Seite: woher, von welcher Adresse, Inhalt.
     Message(Pane, String, String),
-    Key(platform::Shortcut),
+    Key(Pane, platform::Shortcut),
     Focused(Pane),
     Title(u32, String),
     Url(u32, String),
@@ -89,6 +91,8 @@ pub enum Ev {
     /// Der Blocker ist in der Engine installiert (oder nicht); ob er wirkt, zeigt die Probe.
     BlockerInstalled(bool),
     FiltersUpdated(Result<(), String>),
+    /// Was sich über eine Website für eine App herausfinden ließ; dazu der Tab.
+    AppDraft(u32, apps::Draft),
     /// Ein weiterer Start von Transit gibt seine Adressen ab.
     Handover(Vec<String>),
     /// Sprache, Anteil des Downloads.
@@ -190,7 +194,7 @@ fn main() {
     let home = exe.parent().map(std::path::Path::to_path_buf).unwrap_or_default();
     platform::before_start();
     let event_loop = EventLoopBuilder::<Ev>::with_user_event().build();
-    let mut app = match app::App::new(&event_loop, args) {
+    let mut app = match app::App::new(&event_loop, event_loop.create_proxy(), args) {
         Ok(app) => app,
         Err(e) => {
             eprintln!("Start fehlgeschlagen: {e}");
@@ -210,19 +214,15 @@ fn main() {
             update::clean(&home);
         });
     }
-    event_loop.run(move |event, _, flow| {
+    event_loop.run(move |event, target, flow| {
         let _handling = platform::Handling::start();
         match event {
             Event::NewEvents(StartCause::ResumeTimeReached { .. }) => app.tick(),
             Event::UserEvent(ev) => app.handle(ev),
-            Event::WindowEvent { event, .. } => match event {
-                WindowEvent::CloseRequested => app.request_quit(),
-                WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => app.layout(),
-                WindowEvent::Focused(on) => app.window_focus(on),
-                _ => {}
-            },
+            Event::WindowEvent { window_id, event, .. } => app.window_event(window_id, &event),
             _ => {}
         }
+        app.open_windows(target);
         if app.quit {
             app.save();
             if platform::CAN_INSTALL {

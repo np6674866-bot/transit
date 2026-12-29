@@ -5,9 +5,17 @@
 <link rel="stylesheet" href="common.css">
 <link rel="stylesheet" href="bar.css">
 <div id="strip">
+  <div id="app-bar" hidden>
+    <button id="app-back" class="tool" data-icon="back" title="Zurück (Alt+←)" aria-label="Zurück"></button>
+    <button id="app-reload" class="tool" data-icon="reload" title="Neu laden (F5)" aria-label="Neu laden"></button>
+    <span id="app-name"></span>
+    <button id="app-notice" hidden></button>
+  </div>
   <div id="tabs" role="tablist"></div>
   <button id="new" class="tool" data-icon="plus" title="Neuer Tab (Strg+T)" aria-label="Neuer Tab"></button>
   <div class="gap"></div>
+  <button id="app-mini" class="tool" data-icon="mini" title="Mini-Player (Strg+Umschalt+M)" aria-label="Mini-Player" hidden></button>
+  <button id="app-menu" class="tool" data-icon="more" aria-label="Menü" hidden></button>
   <button class="win" data-win="min" data-icon="min" title="Minimieren" aria-label="Minimieren"></button>
   <button class="win" data-win="max" title="Maximieren" aria-label="Maximieren"></button>
   <button class="win quit" data-win="close" data-icon="close" title="Schließen" aria-label="Fenster schließen"></button>

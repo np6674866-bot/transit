@@ -54,7 +54,7 @@ pub struct Host {
 }
 
 impl Host {
-    pub fn new(window: &Window, proxy: &EventLoopProxy<Ev>, _speed: &str) -> Self {
+    pub fn new(window: &Window, proxy: &EventLoopProxy<Ev>, _speed: &str, no: u32, _sibling: Option<&Self>) -> Self {
         let fixed = gtk::Fixed::new();
         // Der Rahmen verhindert, dass die Ansichten eine Mindestgröße des Fensters erzwingen.
         let frame = gtk::ScrolledWindow::new(gtk::Adjustment::NONE, gtk::Adjustment::NONE);
@@ -86,12 +86,17 @@ impl Host {
                 mods.contains(gdk::ModifierType::MOD1_MASK),
             );
             if let Some(shortcut) = hit {
-                let _ = proxy.send_event(Ev::Key(shortcut));
+                let _ = proxy.send_event(Ev::Key(Pane::Bar(no), shortcut));
                 return glib::Propagation::Stop;
             }
             glib::Propagation::Proceed
         });
         Self { fixed }
+    }
+
+    /// Hängt eine Ansicht aus einem anderen Fenster hierher um; die Seite läuft dabei weiter.
+    pub fn adopt(&self, _window: &Window, view: &WebView) -> wry::Result<()> {
+        view.reparent(&self.fixed)
     }
 
     pub fn build(&self, _window: &Window, builder: WebViewBuilder, _pane: Pane) -> wry::Result<WebView> {
@@ -575,3 +580,19 @@ pub fn install() -> Result<std::path::PathBuf, String> {
 pub fn choose_default() {}
 pub fn refresh_install() {}
 pub fn uninstall(_dir: &Path) {}
+
+pub fn app_icon(_app: &crate::apps::WebApp) -> Option<tao::window::Icon> {
+    None
+}
+pub fn mark_app_window(_window: &Window, _app: &crate::apps::WebApp) {}
+pub fn create_app_links(_app: &crate::apps::WebApp) -> Result<Vec<std::path::PathBuf>, String> {
+    Ok(Vec::new())
+}
+
+/// Ist die linke Maustaste gedrückt?
+pub fn mouse_down() -> bool {
+    let Some(screen) = gdk::Screen::default() else { return false };
+    let Some(pointer) = screen.display().default_seat().and_then(|s| s.pointer()) else { return false };
+    let Some(root) = screen.root_window() else { return false };
+    root.device_position(&pointer).3.contains(gdk::ModifierType::BUTTON1_MASK)
+}

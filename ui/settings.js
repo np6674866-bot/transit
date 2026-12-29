@@ -80,6 +80,11 @@ window.transit = {
     const list = d.settings.exceptions.map(site => el('li', {}, site,
       el('button', { title: `${site} entfernen`, ariaLabel: `${site} entfernen`, onclick: () => send('exception_remove', { site }) }, icon('close'))));
     $('#exceptions').replaceChildren(...(list.length ? list : [el('li', { className: 'none', textContent: 'Keine' })]));
+    $('#apps-section').hidden = !d.apps.length;
+    $('#apps').replaceChildren(...d.apps.map(([app, name, url]) => el('div', { className: 'line' },
+      el('span', {}, name, el('small', { textContent: url.replace(/^https?:\/\/(www\.)?/, '').slice(0, 60) })),
+      el('span', { className: 'pair' }, el('button', { textContent: 'Öffnen', onclick: () => send('app_open', { app }) }),
+        el('button', { textContent: 'Entfernen', onclick: () => send('app_remove', { app }) })))));
     $('#setup').hidden = !d.can_install;
     $('#default').textContent = d.is_default ? 'Ändern' : 'Festlegen';
     $('#default-info').textContent = d.is_default ? 'Links aus anderen Programmen öffnen sich in Transit.'

@@ -276,7 +276,9 @@ impl Shield {
         let fade = if self.config.read().unwrap().fade { "true" } else { "false" };
         let preload = if self.config.read().unwrap().preload { "true" } else { "false" };
         let translate = if self.config.read().unwrap().translate { "true" } else { "false" };
-        include_str!("content.js").replace("$MARKER", &self.marker).replace("'$FADE'", fade).replace("'$PRELOAD'", preload).replace("'$TRANSLATE'", translate)
+        // Jede Seite und jeder Frame behält das Skript im Speicher: ohne Kommentare und Einrückung.
+        let lines = include_str!("content.js").lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with("//"));
+        lines.collect::<Vec<_>>().join("\n").replace("$MARKER", &self.marker).replace("'$FADE'", fade).replace("'$PRELOAD'", preload).replace("'$TRANSLATE'", translate)
     }
 
     /// Skript für die Claude-Seitenleiste.
