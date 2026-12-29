@@ -1045,3 +1045,7 @@ pub fn mouse_down() -> bool {
         GetAsyncKeyState(if swapped { VK_RBUTTON } else { VK_LBUTTON }.0.into()) < 0
     }
 }
+
+pub fn title(web: &Raw) -> String {
+    read(|p| unsafe { web.DocumentTitle(p) }).unwrap_or_default()
+}

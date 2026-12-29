@@ -29,10 +29,10 @@ else {
   if ((Wins).Count -ne 1) { $fehler += 'Zurückschieben hat nicht geklappt' }
 }
 
-# YouTube als App ablegen: dritter Tab, Menü, Eintrag, Enter.
+# YouTube als App ablegen: zweiter Tab, Menü, Eintrag, Enter.
 $a = (Wins)[0]; [Rahmen]::Schieben($a.Griff, 0, 0); [Rahmen]::Vorn($a.Griff); Start-Sleep 1
-[Maus]::Klick(560, 22); Start-Sleep 12; Bild 'youtube'
-[Maus]::Klick(865, 60); Start-Sleep 2; Bild 'menue'
+[Maus]::Klick(330, 24); Start-Sleep 8; Bild 'youtube'
+[Maus]::Klick(884, 63); Start-Sleep 2; Bild 'menue'
 [Maus]::Klick(665, 558); Start-Sleep 6; Bild 'ablegen'
 [Windows.Forms.SendKeys]::SendWait('{ENTER}'); Start-Sleep 14; Bild 'app'
 $apps = Get-Content profil\apps.json -Raw -ErrorAction SilentlyContinue; "Apps: $apps"

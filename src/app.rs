@@ -1297,6 +1297,11 @@ impl App {
                     }
                     tab.loading = false;
                     tab.shared.set_target(None);
+                    // Bleibt der Titel beim Neuladen gleich, meldet ihn WebView2 nicht noch einmal.
+                    let title = tab.view.as_ref().map(|v| platform::title(&platform::raw(v))).unwrap_or_default();
+                    if !title.is_empty() && tab.failed.is_none() {
+                        tab.title = tab_title(&title, &url);
+                    }
                     self.win.dirty = true;
                     if id == SIDE {
                         self.deliver();

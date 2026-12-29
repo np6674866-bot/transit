@@ -596,3 +596,7 @@ pub fn mouse_down() -> bool {
     let Some(root) = screen.root_window() else { return false };
     root.device_position(&pointer).3.contains(gdk::ModifierType::BUTTON1_MASK)
 }
+
+pub fn title(web: &Raw) -> String {
+    web.title().map(Into::into).unwrap_or_default()
+}
