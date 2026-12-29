@@ -60,7 +60,8 @@ print(adb('install', '-r', '-g', sys.argv[1], t=300).strip())
 adb('shell', 'pm', 'clear', APP)
 print('WebView:', re.findall(r'Current WebView package.*', adb('shell', 'dumpsys', 'webviewupdate'))[:1])
 adb('shell', 'settings', 'put', 'secure', 'immersive_mode_confirmations', 'confirmed')
-adb('logcat', '-c')
+adb('shell', 'settings', 'put', 'global', 'hide_error_dialogs', '1')     # der Emulator selbst hängt manchmal
+adb('logcat', '-c'); time.sleep(20)
 print(adb('shell', 'am', 'start', '-W', '-n', f'{APP}/.MainActivity').strip()); time.sleep(10)
 bild('start'); x = baum()
 if 'YouTube' not in x: time.sleep(4); x = baum()     # Texte aus Webseiten kommen etwas später dazu

@@ -47,16 +47,44 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: Bilder, path: bilder, if-no-files-found: ignore }
+  handy:
+    uses: ./.github/workflows/android.yml
+  apk:
+    # Die App muss immer mit demselben Schlüssel signiert sein, sonst lehnt Android Updates ab. Er
+    # liegt als Geheimnis TRANSIT_KEY (Datei in Base64) und TRANSIT_KEY_PASSWORD im Repo.
+    runs-on: ubuntu-24.04
+    env:
+      TRANSIT_KEY: ${{ secrets.TRANSIT_KEY }}
+      TRANSIT_KEY_PASSWORD: ${{ secrets.TRANSIT_KEY_PASSWORD }}
+    steps:
+      - if: env.TRANSIT_KEY == ''
+        run: echo "::warning::Ohne TRANSIT_KEY erscheint diese Version nur für Windows."
+      - if: env.TRANSIT_KEY != ''
+        uses: actions/checkout@v4
+      - if: env.TRANSIT_KEY != ''
+        uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - if: env.TRANSIT_KEY != ''
+        run: |
+          rustup toolchain install
+          yes | "$ANDROID_HOME"/cmdline-tools/latest/bin/sdkmanager "platforms;android-36" "build-tools;36.0.0" > /dev/null
+          export TRANSIT_KEY_FILE="$RUNNER_TEMP/transit.keystore"
+          echo "$TRANSIT_KEY" | tr -d '[:space:]' | base64 -d > "$TRANSIT_KEY_FILE"
+          ABIS="arm64-v8a armeabi-v7a" tools/build-android.sh
+          rm "$TRANSIT_KEY_FILE"
+      - if: env.TRANSIT_KEY != ''
+        uses: actions/upload-artifact@v4
+        with: { name: Transit-Android, path: dist/Transit-Android.apk }
   hochladen:
     if: inputs.veroeffentlichen || startsWith(github.ref, 'refs/tags/')
-    needs: [bauen, probelauf]
+    needs: [bauen, probelauf, handy, apk]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
       - uses: actions/download-artifact@v4
-        with: { name: Transit-Windows }
-      - run: gh release create "v$VERSION" Transit-Windows.zip --title "Transit $VERSION" --target "$GITHUB_SHA" --generate-notes --repo "$GITHUB_REPOSITORY"
+        with: { pattern: 'Transit-*', merge-multiple: true }
+      - run: gh release create "v$VERSION" Transit-* --title "Transit $VERSION" --target "$GITHUB_SHA" --generate-notes --repo "$GITHUB_REPOSITORY"
         env:
           VERSION: ${{ needs.bauen.outputs.version }}
           GH_TOKEN: ${{ github.token }}

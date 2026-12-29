@@ -23,6 +23,15 @@ installiert es bei Bedarf und öffnet die Windows-Einstellungen; den letzten Kli
 
 Neue Versionen lädt Transit im Hintergrund und tauscht sie beim nächsten Beenden ein.
 
+## Android
+
+`Transit-Android.apk` aus den [Veröffentlichungen](https://github.com/np6674866-bot/transit/releases)
+laden und öffnen; Android fragt einmal, ob der Browser oder Dateimanager Apps installieren darf. Ab
+Android 8. Es gibt Tabs, private Tabs, Werbeblocker (auch für YouTube), Lesezeichen, Verlauf,
+PC-Ansicht, Websites als Apps auf dem Startbildschirm und den Mini-Player: Video in den Vollbildmodus
+schalten und Transit verlassen. Updates meldet die App selbst. Übersetzen und die Claude-Leiste gibt
+es nur unter Windows.
+
 ## Bedienung
 
 | Taste | Wirkung |
@@ -146,6 +155,7 @@ Sprachmodelle von Mozilla (gespeichert bei Google Cloud).
 ```sh
 cargo build --release                      # auf Windows oder Linux
 tools/package-windows.sh                   # Windows-ZIP unter Linux (mingw-w64)
+tools/build-android.sh                     # APK (Android-SDK und NDK)
 ```
 
 Linux braucht `libwebkit2gtk-4.1-dev`. Dort zählt die Engine blockierte Anfragen nicht mit;
@@ -171,6 +181,8 @@ tools/update-assets.sh                     # eingebaute Listen erneuern
 | `src/rules.rs`, `ui/blocker/` | Blocker als Regelwerk der Engine |
 | `src/app/windows.rs` | Mehrere Fenster, Tabs umziehen |
 | `src/apps.rs`, `src/app/webapps.rs` | Websites als Apps |
+| `android/app` | Bedienung der Android-App (Java) |
+| `android/kern` | Werbeblocker als Bibliothek für Android |
 | `src/translate.rs`, `src/translate-page.js`, `ui/translator*.js` | Übersetzer |
 | `src/update.rs`, `.github/workflows/release.yml` | Neue Versionen |
 | `src/platform/setup.rs` | Installation und Standardbrowser |
