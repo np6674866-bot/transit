@@ -203,7 +203,7 @@ def ton():
     # Andere App, Bildschirm aus, Steuerung
     oeffne(SEITE + 'ton.html', 5); pruefe('Dienst läuft', dienst())
     adb('shell', 'input', 'keyevent', 'KEYCODE_HOME'); spielt('Ton hinter dem Startbildschirm', 20)
-    adb('shell', 'cmd', 'statusbar', 'expand-notifications'); time.sleep(3); bild('steuerung'); pruefe('Steuerung zeigt den Titel', 'Tontest' in baum())
+    adb('shell', 'cmd', 'statusbar', 'expand-notifications'); time.sleep(3); bild('steuerung'); sitzung = adb('shell', 'dumpsys', 'media_session'); pruefe('Steuerung zeigt den Titel', APP in sitzung and 'description=Tontest' in sitzung, (re.search(r'description=.*', sitzung) or [''])[0])
     adb('shell', 'cmd', 'statusbar', 'collapse'); time.sleep(1)
     adb('shell', 'input', 'keyevent', 'KEYCODE_SLEEP'); spielt('Ton bei ausgeschaltetem Bildschirm', 30)
     print('Bildschirm:', re.findall(r'mWakefulness=\w+', adb('shell', 'dumpsys', 'power'))[:1])

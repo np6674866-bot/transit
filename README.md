@@ -29,7 +29,8 @@ Neue Versionen lädt Transit im Hintergrund und tauscht sie beim nächsten Beend
 laden und öffnen; Android fragt einmal, ob der Browser oder Dateimanager Apps installieren darf. Ab
 Android 8. Es gibt Tabs, private Tabs, Werbeblocker (auch für YouTube), Lesezeichen, Verlauf,
 PC-Ansicht, Websites als Apps auf dem Startbildschirm und den Mini-Player: Video in den Vollbildmodus
-schalten und Transit verlassen. Updates meldet die App selbst. Übersetzen und die Claude-Leiste gibt
+schalten und Transit verlassen. Videos und Musik laufen hinter anderen Apps und bei ausgeschaltetem
+Bildschirm weiter, mit Steuerung in der Benachrichtigung. Updates meldet die App selbst. Übersetzen und die Claude-Leiste gibt
 es nur unter Windows.
 
 ## Bedienung
