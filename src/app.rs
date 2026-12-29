@@ -45,8 +45,6 @@ const PUSH_EVERY: Duration = Duration::from_millis(80);
 const SLEEP_CHECK: Duration = Duration::from_secs(20);
 /// So lange bleibt ein Tab auch bei knappem Speicher wach, falls man gleich zurückkommt.
 const SLEEP_GRACE: Duration = Duration::from_secs(120);
-/// So lange darf ein Standbild auf seine Seite warten.
-const COVER_TIME: Duration = Duration::from_secs(8);
 /// So lange wartet eine vorausgeladene Seite darauf, geöffnet zu werden.
 const WARM_TIME: Duration = Duration::from_secs(25);
 /// Kurze Tipp-Pause, bevor eine ergänzte Adresse vorausgeladen wird.
@@ -235,14 +233,6 @@ pub struct App {
     warm: Option<Warm>,
     /// Adresse, die gleich vorausgeladen wird, falls nicht weitergetippt wird.
     wish: Option<(String, Instant)>,
-    /// Zeigt das Standbild eines entladenen Tabs, bis dessen Seite wieder da ist.
-    cover: Option<WebView>,
-    cover_ready: bool,
-    cover_for: Option<(u32, Instant)>,
-    /// Entladener Tab, der geweckt wird, sobald sein Standbild steht.
-    waking: Option<(u32, Instant)>,
-    /// Verlassene Tabs, von denen noch ein Standbild entsteht; so lange bleiben sie sichtbar.
-    leaving: Vec<(u32, Instant)>,
     popup_script: Option<String>,
     host: platform::Host,
     context: WebContext,
@@ -335,11 +325,6 @@ impl App {
             engine_blocks: false,
             warm: None,
             wish: None,
-            cover: None,
-            cover_ready: false,
-            cover_for: None,
-            waking: None,
-            leaving: Vec::new(),
             popup_script: None,
             host,
             context,
@@ -407,11 +392,8 @@ impl App {
             next = next.min(self.pushed + PUSH_EVERY);
         }
         for (at, after) in [
-            (self.cover_for.map(|c| c.1), COVER_TIME),
-            (self.waking.map(|w| w.1), Duration::from_millis(350)),
             (self.warm.as_ref().map(|w| w.at), WARM_TIME),
             (self.wish.as_ref().map(|w| w.1), WARM_DELAY),
-            (self.leaving.iter().map(|l| l.1).min(), Duration::from_secs(1)),
         ] {
             if let Some(at) = at {
                 next = next.min(at + after);
@@ -430,18 +412,9 @@ impl App {
     }
 
     pub fn tick(&mut self) {
-        if self.waking.is_some() || self.cover_for.is_some() {
-            protocol!("tick waking={:?} cover={:?}", self.waking.map(|w| w.0), self.cover_for.map(|c| c.0));
-        }
         if self.notice.as_ref().is_some_and(|n| n.until <= Instant::now()) {
             self.notice = None;
             self.dirty = true;
-        }
-        if self.cover_for.is_some_and(|(_, at)| at.elapsed() >= COVER_TIME) {
-            self.hide_cover();
-        }
-        if let Some((id, _)) = self.waking.take_if(|(_, at)| at.elapsed() >= Duration::from_millis(350)) {
-            self.reveal(id);
         }
         if self.warm.as_ref().is_some_and(|w| w.at.elapsed() >= WARM_TIME) {
             self.warm = None;
@@ -449,9 +422,6 @@ impl App {
         if let Some((url, _)) = self.wish.take_if(|w| w.1.elapsed() >= WARM_DELAY) {
             self.warm_up(url);
         }
-        let late: Vec<_> =
-            self.leaving.iter().filter(|l| l.1.elapsed() >= Duration::from_secs(1)).map(|l| l.0).collect();
-        late.into_iter().for_each(|id| self.retire(id));
         if self.slept.elapsed() >= SLEEP_CHECK {
             self.slept = Instant::now();
             self.sleep_tabs();
@@ -541,7 +511,6 @@ impl App {
         }
         if !ready.is_empty() {
             self.dirty = true;
-            self.prepare_cover();
         }
         ready.len()
     }
@@ -653,9 +622,8 @@ impl App {
     }
 
     fn select(&mut self, id: u32) {
-        protocol!("select {id} (aktiv {}) schläft={:?} bild={} cover_ready={}", self.active,
-            self.tabs.iter().find(|t| t.id == id).map(|t| t.view.is_none()),
-            pages::SNAPSHOTS.lock().unwrap().contains_key(&id), self.cover_ready);
+        protocol!("select {id} (aktiv {}) schläft={:?}", self.active,
+            self.tabs.iter().find(|t| t.id == id).map(|t| t.view.is_none()));
         if self.index(id).is_none() {
             return;
         }
@@ -663,27 +631,14 @@ impl App {
         if self.page_fullscreen {
             self.set_page_fullscreen(false);
         }
-        self.hide_cover();
-        self.waking = None;
         self.warm = None;
         self.wish = None;
         self.rested = false;
         let old = std::mem::replace(&mut self.active, id);
         if old != id {
-            self.leave(old);
+            self.retire(old);
         }
-        self.leaving.retain(|l| l.0 != id);
-        // Ein entladener Tab zeigt sofort sein letztes Bild und lädt dahinter.
-        let asleep = self.tab(id).is_some_and(|t| t.view.is_none());
-        let known = pages::SNAPSHOTS.lock().unwrap().contains_key(&id);
-        if asleep && known && self.animated() && self.cover_ready
-            && let Some(cover) = &self.cover
-        {
-            let _ = cover.evaluate_script(&format!("transit.cover({id})"));
-            self.waking = Some((id, Instant::now()));
-        } else {
-            self.reveal(id);
-        }
+        self.reveal(id);
         let address = self.active_tab().shared.url();
         self.focus_address = pages::is_page(&address, "home");
         self.dirty = true;
@@ -697,96 +652,29 @@ impl App {
         }
         self.wake(id);
         self.layout();
-        let covered = self.cover_for.is_some();
         if let Some(tab) = self.tab(id) {
             tab.suspended = false;
         }
         if let Some(view) = self.view() {
             platform::set_idle(view, false);
             let _ = view.set_visible(true);
-            // Über den alten Tab legen, der für sein Standbild noch kurz sichtbar ist. Unter
-            // Linux müsste die Seite dafür neu eingehängt werden und bliebe erst einmal leer.
-            if cfg!(windows) {
-                platform::raise(view);
-            }
             let _ = view.focus();
         }
-        if covered && let Some(cover) = &self.cover {
-            platform::raise(cover);
-        }
     }
 
-    fn animated(&self) -> bool {
-        self.profile.settings.animations
-    }
-
-    /// Verabschiedet einen Tab. Er bleibt unter dem neuen liegen, bis sein Standbild gemacht
-    /// ist: unsichtbare Seiten lassen sich nicht fotografieren.
-    fn leave(&mut self, id: u32) {
-        let wanted = self.animated();
-        let proxy = self.proxy.clone();
-        let Some(tab) = self.tab(id) else { return };
-        tab.used = Instant::now();
-        let url = tab.shared.url();
-        let ready = tab.painted;
-        let Some(view) = &tab.view else { return };
-        if wanted && ready && !tab.private && url.starts_with("http") && !pages::is_internal(&url) {
-            platform::capture(&platform::raw(view), move |shot| {
-                let _ = proxy.send_event(Ev::Snapshot(id, shot));
-            });
-            self.leaving.push((id, Instant::now()));
-        } else {
-            self.retire(id);
-        }
-    }
-
-    /// Blendet einen verlassenen Tab endgültig aus.
+    /// Blendet einen verlassenen Tab aus.
     fn retire(&mut self, id: u32) {
         protocol!("retire {id}");
-        self.leaving.retain(|l| l.0 != id);
+        if id != self.active
+            && let Some(tab) = self.tab(id)
+        {
+            tab.used = Instant::now();
+        }
         if id != self.active
             && let Some(view) = self.tab(id).and_then(|t| t.view.as_ref())
         {
             let _ = view.set_visible(false);
             platform::set_idle(view, true);
-        }
-    }
-
-    /// Legt die Standbild-Ansicht auf Vorrat an, sobald es entladene Tabs gibt.
-    fn prepare_cover(&mut self) {
-        if self.cover.is_none() && self.animated() {
-            self.cover_ready = false;
-            let bounds = self.page_bounds;
-            let built = build_ui(&self.host, &self.window, &mut self.context, &self.proxy, Pane::Cover, bounds);
-            self.cover = built.inspect_err(|e| eprintln!("Standbild: {e}")).ok();
-        }
-    }
-
-    fn show_cover(&mut self, id: u32) {
-        protocol!("show_cover {id} waking={:?}", self.waking.map(|w| w.0));
-        // Eine verspätete Antwort für einen früheren Tab darf den Auftrag des jetzigen nicht löschen.
-        if self.waking.is_none_or(|w| w.0 != id) || id != self.active {
-            return;
-        }
-        self.waking = None;
-        self.cover_for = Some((id, Instant::now()));
-        if cfg!(windows) {
-            self.layout();
-        }
-        if let Some(cover) = &self.cover {
-            let _ = cover.set_visible(true);
-            platform::raise(cover);
-        }
-        self.layout();
-        self.reveal(id);
-    }
-
-    fn hide_cover(&mut self) {
-        if self.cover_for.take().is_some()
-            && let Some(cover) = &self.cover
-        {
-            let _ = cover.set_visible(false);
-            let _ = cover.evaluate_script("transit.clear()");
         }
     }
 
@@ -1100,8 +988,6 @@ impl App {
         if self.active == id && self.page_fullscreen {
             self.set_page_fullscreen(false);
         }
-        pages::SNAPSHOTS.lock().unwrap().remove(&id);
-        self.leaving.retain(|l| l.0 != id);
         self.park(tab);
         if self.tabs.is_empty() {
             if self.parked.is_empty() {
@@ -1192,9 +1078,7 @@ impl App {
         };
         let page = rect(side, top + bar, width - panel, height);
         self.page_bounds = page;
-        // Das Standbild nur anpassen, während es zu sehen ist: GTK behält sonst die alte Höhe.
-        let cover = self.cover.as_ref().filter(|_| self.cover_for.is_some());
-        for view in [self.view(), cover].into_iter().flatten() {
+        if let Some(view) = self.view() {
             let _ = view.set_bounds(page);
         }
         if let Some(view) = self.side.as_ref().and_then(|t| t.view.as_ref()) {
@@ -1277,7 +1161,7 @@ impl App {
             Ev::Message(pane, from, body) => self.message(pane, &from, &body),
             Ev::Key(shortcut) => self.shortcut(shortcut),
             Ev::Focused(pane) => {
-                if !matches!(pane, Pane::Popup | Pane::Cover) {
+                if !matches!(pane, Pane::Popup) {
                     self.focus = pane;
                 }
                 if matches!(pane, Pane::Tab(_)) {
@@ -1350,9 +1234,6 @@ impl App {
                     tab.loading = false;
                     tab.shared.set_target(None);
                     self.dirty = true;
-                    if self.cover_for.is_some_and(|c| c.0 == id) {
-                        self.hide_cover();
-                    }
                     if id == SIDE {
                         self.deliver();
                     }
@@ -1405,12 +1286,6 @@ impl App {
                 self.gift = Some(("image", BASE64_STANDARD.encode(picture)));
                 self.notify("Bild wird an Claude übergeben …", Act::None);
                 self.deliver();
-            }
-            Ev::Snapshot(id, shot) => {
-                if let (Some(shot), true) = (shot, self.index(id).is_some()) {
-                    pages::SNAPSHOTS.lock().unwrap().insert(id, shot);
-                }
-                self.retire(id);
             }
             Ev::Screenshot(None) => self.notify("Das Bildschirmfoto hat nicht geklappt", Act::None),
             Ev::BlockedPage(id, url) => {
@@ -2020,9 +1895,6 @@ impl App {
                     tab.painted = true;
                     tab.shared.upgrade_worked(&url);
                     self.dirty = true;
-                    if self.cover_for.is_some_and(|c| c.0 == id) {
-                        self.hide_cover();
-                    }
                 }
                 if let (Some(color), Some(site), false) = (color, site_of(&url), private) {
                     self.profile.tones.insert(site, color);
@@ -2099,8 +1971,6 @@ impl App {
                     let _ = popup.evaluate_script(&script);
                 }
             }
-            "ready" if pane == Pane::Cover => self.cover_ready = true,
-            "cover_ready" => self.show_cover(id),
             "blocker" if pane == Pane::Bar => self.blocker_answered(args["working"] == true),
             "warm" => self.warm_up(text("url")),
             "claude" => self.toggle_side(),
@@ -2465,12 +2335,6 @@ impl App {
             "animations" => {
                 self.shield_changed();
                 self.refresh_home_pages();
-                if value == false {
-                    self.hide_cover();
-                    self.cover = None;
-                    self.cover_ready = false;
-                    pages::SNAPSHOTS.lock().unwrap().clear();
-                }
             }
             _ => {}
         }
@@ -2832,7 +2696,7 @@ impl App {
                 "back": view.is_some_and(|v| tab.was.is_some() || v.can_go_back().unwrap_or(false)),
                 "forward": view.is_some_and(|v| v.can_go_forward().unwrap_or(false)),
                 "loading": tab.loading,
-                "waiting": (tab.loading && !tab.painted) || self.waking.is_some(),
+                "waiting": tab.loading && !tab.painted,
                 "animated": self.profile.settings.animations,
                 "starred": web && self.profile.bookmarks.find(&url).is_some(),
                 "video": platform::HAS_MINI && (tab.video || self.tabs.iter().any(|t| t.mini)),
@@ -2958,7 +2822,6 @@ fn build_ui(
         .with_new_window_req_handler(|_, _| NewWindowResponse::Deny)
         .with_url(pages::url(match pane {
             Pane::Bar => "bar",
-            Pane::Cover => "cover",
             _ => "popup",
         }));
     let view = host.build(window, with_pages(builder, pane == Pane::Bar), pane)?;

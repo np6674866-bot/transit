@@ -1,6 +1,6 @@
 //! Eingebaute Seiten (`transit://localhost/...`).
 
-use std::{borrow::Cow, collections::BTreeMap, path::PathBuf, sync::Mutex};
+use std::{borrow::Cow, path::PathBuf};
 
 use wry::http::{Request, Response, header::CONTENT_TYPE};
 
@@ -66,10 +66,6 @@ pub fn from_display(text: &str) -> Option<String> {
     }
 }
 
-/// Letzte Ansicht von Tabs, nur im Arbeitsspeicher: das Standbild, bis ein entladener
-/// Tab wieder geladen ist.
-pub static SNAPSHOTS: Mutex<BTreeMap<u32, Vec<u8>>> = Mutex::new(BTreeMap::new());
-
 fn picture(path: &str) -> Option<(&'static str, Cow<'static, [u8]>)> {
     macro_rules! photos {
         ($($name:literal)*) => {
@@ -82,10 +78,6 @@ fn picture(path: &str) -> Option<(&'static str, Cow<'static, [u8]>)> {
     }
     if path == "/background" {
         return Some(("image/jpeg", std::fs::read(background_file()).unwrap_or_default().into()));
-    }
-    if let Some(id) = path.strip_prefix("/snapshot/") {
-        let shots = SNAPSHOTS.lock().unwrap();
-        return Some(("image/jpeg", id.parse().ok().and_then(|id: u32| shots.get(&id).cloned()).unwrap_or_default().into()));
     }
     let photo = photos!("halfdome" "valley" "dolomites" "canyon" "pier" "surf" "fern" "bloom" "earth");
     Some(("image/webp", photo.into()))
@@ -137,7 +129,6 @@ pub fn serve(request: &Request<Vec<u8>>) -> Response<Cow<'static, [u8]>> {
         "/popup" => file!("popup.html", "text/html"),
         "/logo.png" => file!("../assets/logo-tab.png", "image/png"),
         "/bridge" => (200, "text/html", b"<!doctype html><title>Br\xc3\xbccke</title>" as &[u8]),
-        "/cover" => file!("cover.html", "text/html"),
         "/home" => file!("home.html", "text/html"),
         "/settings" => file!("settings.html", "text/html"),
         "/history" => file!("history.html", "text/html"),
@@ -159,7 +150,6 @@ pub fn serve(request: &Request<Vec<u8>>) -> Response<Cow<'static, [u8]>> {
         "/common.js" => file!("common.js", "text/javascript"),
         "/bar.js" => file!("bar.js", "text/javascript"),
         "/popup.js" => file!("popup.js", "text/javascript"),
-        "/cover.js" => file!("cover.js", "text/javascript"),
         "/home.js" => file!("home.js", "text/javascript"),
         "/settings.js" => file!("settings.js", "text/javascript"),
         "/blocked.js" => file!("blocked.js", "text/javascript"),
@@ -208,7 +198,7 @@ mod tests {
 
     #[test]
     fn serves_every_referenced_file() {
-        for page in ["bar", "popup", "cover", "home", "settings", "history", "bookmarks", "blocked", "error"] {
+        for page in ["bar", "popup", "home", "settings", "history", "bookmarks", "blocked", "error"] {
             let get = |p: &str| serve(&Request::builder().uri(format!("transit://localhost/{p}")).body(vec![]).unwrap());
             let html = get(page);
             assert_eq!(html.status(), 200);

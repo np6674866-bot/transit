@@ -43,8 +43,6 @@ use tao::{
 pub enum Pane {
     Bar,
     Popup,
-    /// Standbild über einem Tab, der noch lädt.
-    Cover,
     Tab(u32),
 }
 
@@ -76,8 +74,6 @@ pub enum Ev {
     EngineLost,
     PageText(String),
     Screenshot(Option<Vec<u8>>),
-    /// Letzte Ansicht eines Tabs, der gerade verlassen wurde.
-    Snapshot(u32, Option<Vec<u8>>),
     DownloadStarted(downloads::Download),
     /// Kennung, geladene Bytes, Gesamtgröße.
     DownloadProgress(u64, u64, u64),

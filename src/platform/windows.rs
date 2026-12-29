@@ -117,7 +117,7 @@ impl Host {
             .with_browser_extensions_enabled(true)
             .with_scroll_bar_style(ScrollBarStyle::FluentOverlay)
             .with_browser_accelerator_keys(matches!(pane, Pane::Tab(_)))
-            .with_default_context_menus(!matches!(pane, Pane::Popup | Pane::Cover))
+            .with_default_context_menus(!matches!(pane, Pane::Popup))
             .with_theme(wry::Theme::Dark);
         if let Some(engine) = self.engine.get() {
             builder = builder.with_environment(engine.clone());

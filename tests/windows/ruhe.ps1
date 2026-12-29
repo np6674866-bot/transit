@@ -21,13 +21,13 @@ Start-Sleep 135; $cpu = (Get-Process -Id $p.Id).CPU; Start-Sleep 30
 [Maus]::Klick(500, 25); Start-Sleep 5; Bild 'testseite-wieder'
 Stop-Process $p, $server -ErrorAction SilentlyContinue; Start-Sleep 1
 '--- Protokoll'; Get-Content protokoll.txt | Select-Object -Last 160
-# Jeder angeklickte Tab muss wieder laden, und das Standbild soll rechtzeitig da gewesen sein.
+# Jeder angeklickte Tab muss wieder laden.
 $fehler = @()
 foreach ($name in 'testseite6', 'testseite-wieder') {
   $bild = New-Object Drawing.Bitmap "$PWD\bilder\$name.png"
   if ($bild.GetPixel([int]($bild.Width / 2), [int]($bild.Height * .8)).GetBrightness() -lt .9) { $fehler += "$name ist leer geblieben" }
 }
 $text = Get-Content protokoll.txt -Raw
-foreach ($id in 2, 3) { if ($text -notmatch "entladen $id") { $fehler += "Tab $id ist nicht eingeschlafen" }; if ($text -notmatch "show_cover $id waking=Some\($id\)") { $fehler += "Standbild von Tab $id kam zu spät" } }
+foreach ($id in 2, 3) { if ($text -notmatch "entladen $id") { $fehler += "Tab $id ist nicht eingeschlafen" } }
 if ($fehler) { $fehler; exit 1 }
 'Schlafen und Wecken: alles in Ordnung.'

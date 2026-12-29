@@ -53,8 +53,7 @@
   const reportPaint = () => {
     if (painted || document.readyState === 'loading' || !performance.getEntriesByName('first-contentful-paint').length) return;
     painted = true;
-    // Erst melden, wenn die Einblendung vorbei ist: sonst wird das Standbild des Tabs blass.
-    setTimeout(() => send({ t: 'painted', ...tone() }), 170);
+    send({ t: 'painted', ...tone() });
   };
   try { new PerformanceObserver(reportPaint).observe({ type: 'paint', buffered: true }); } catch { /* alte Engine */ }
   addEventListener('DOMContentLoaded', () => { reportPaint(); setTimeout(reportPaint, 400); }, { once: true });
