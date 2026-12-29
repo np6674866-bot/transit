@@ -9,6 +9,6 @@ for (let i = 0; i < n; i++) a[44 + i] = 128 + 20 * Math.sin(i / 3);
 v.src = URL.createObjectURL(new Blob([a], { type: 'audio/wav' }));
 if (!location.hash) v.play();
 b.onclick = () => v.requestFullscreen();
-let versteckt = 0; document.addEventListener('visibilitychange', () => { if (document.hidden) versteckt++; });
-setInterval(() => { e.textContent = 'STAND ' + v.currentTime.toFixed(0); fetch(`/stand?at=${v.currentTime.toFixed(2)}&an=${+!v.paused}&versteckt=${+document.hidden}&mal=${versteckt}`); }, 1000);
+const wer = Math.random().toString().slice(2, 8); let versteckt = 0; document.addEventListener('visibilitychange', () => { if (document.hidden) versteckt++; });
+setInterval(() => { e.textContent = 'STAND ' + v.currentTime.toFixed(0); fetch(`/stand?wer=${wer}&at=${v.currentTime.toFixed(2)}&an=${+!v.paused}&versteckt=${+document.hidden}&mal=${versteckt}`); }, 1000);
 </script></body></html>

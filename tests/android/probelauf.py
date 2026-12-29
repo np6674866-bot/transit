@@ -16,6 +16,8 @@ def bild(name):
     data = adb('exec-out', 'screencap', '-p', roh=True)
     open(f'bilder/{name}.png', 'wb').write(data)
     subprocess.run(['convert', f'bilder/{name}.png', '-resize', '420x', '-quality', '72', f'bilder/{name}.jpg'])
+    if not os.path.exists(f'bilder/{name}.jpg'):
+        print('Kein Bild', name, adb('devices').strip().splitlines()[-1:], flush=True); return
     print(f'BILD {name}', base64.b64encode(open(f'bilder/{name}.jpg', 'rb').read()).decode(), flush=True)
 
 def baum():
@@ -162,9 +164,15 @@ def ablauf():
     zustand('am Ende')
     ende()
 
+def neueste():
+    folge = list(dict.fromkeys(s['wer'] for _, s in staende))
+    return [s for _, s in staende if s['wer'] == folge[-1]]
+
 def lief(sekunden):
     """Wie viele Sekunden Ton die Seite in den letzten Sekunden abgespielt hat, und ob sie sich versteckt glaubte."""
-    letzte = [s for t, s in staende if t > time.time() - sekunden]
+    # Nur die Seite, die zuletzt geöffnet wurde; ältere melden sich vielleicht noch.
+    wer = next((s['wer'] for s in reversed(neueste() if staende else [])), None)
+    letzte = [s for t, s in staende if t > time.time() - sekunden and s['wer'] == wer]
     if len(letzte) < 2: return 0.0, f'{len(letzte)} Meldungen'
     return float(letzte[-1]['at']) - float(letzte[0]['at']), f"{len(letzte)} Meldungen, zuletzt {letzte[-1]}"
 
@@ -185,7 +193,7 @@ def ton():
 
     # Tab schließen, während darin etwas läuft
     oeffne(SEITE + 'ton.html', 5); spielt('Ton spielt', 5); pid = adb('shell', 'pidof', APP).strip()
-    tippe('Tabs', 2); tippe('Tab schließen', 3, oben=True); bild('zu')
+    tippe('Tabs', 2); warte('In Tabs suchen', 'Tab schließen'); tippe('Tab schließen', 3, oben=True); bild('zu')
     pruefe('Tab mit laufendem Video schließen', adb('shell', 'pidof', APP).strip() == pid and vorne(), f'Prozess {pid}')
     time.sleep(4); pruefe('Danach ist Ruhe', lief(3)[0] == 0 and not dienst())
     adb('shell', 'input', 'keyevent', 'KEYCODE_BACK'); time.sleep(1)
@@ -210,7 +218,7 @@ def ton():
 
     # Ohne Ton darf die Seite im Hintergrund schlafen
     oeffne(SEITE + 'ton.html#still', 5); adb('shell', 'input', 'keyevent', 'KEYCODE_HOME'); time.sleep(8)
-    stumm = [s for t, s in staende if t > time.time() - 6 and s['an'] == '0']
+    stumm = [s for t, s in staende if t > time.time() - 6 and s['wer'] == neueste()[-1]['wer']]
     pruefe('Ohne Ton schläft die Seite', not stumm or stumm[-1]['versteckt'] == '1', str(stumm[-1:]))
     zustand('am Ende'); ende()
 
