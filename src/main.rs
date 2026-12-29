@@ -186,6 +186,9 @@ fn main() {
     if flag("--entfernen") {
         return platform::uninstall(&dir);
     }
+    if args.iter().any(|a| a.starts_with("--app=")) && !flag("--direkt") && platform::start_plain(&args) {
+        return;
+    }
     if !platform::claim(&dir, &args, flag("--neustart")) {
         return;
     }

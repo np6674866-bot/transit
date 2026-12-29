@@ -600,3 +600,7 @@ pub fn mouse_down() -> bool {
 pub fn title(web: &Raw) -> String {
     web.title().map(Into::into).unwrap_or_default()
 }
+
+pub fn start_plain(_args: &[String]) -> bool {
+    false
+}

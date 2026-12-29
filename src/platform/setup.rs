@@ -286,6 +286,16 @@ fn app_model(app: &WebApp) -> String {
     format!("Transit.App.{}", app.id)
 }
 
+/// Startet Transit noch einmal ohne die Kennung der Verknüpfung. Windows vererbt sie sonst an alle
+/// Fenster des Programms, und der Browser stünde in der Taskleiste unter dem Symbol der App.
+pub fn start_plain(args: &[String]) -> bool {
+    unsafe {
+        let _ = AllowSetForegroundWindow(u32::MAX);
+    }
+    let start = |exe| std::process::Command::new(exe).args(args).arg("--direkt").spawn();
+    std::env::current_exe().and_then(start).is_ok()
+}
+
 pub fn app_icon(app: &WebApp) -> Option<Icon> {
     Icon::from_path(icon_file(&app.id), None).ok()
 }
