@@ -764,9 +764,11 @@ impl App {
 
     fn show_cover(&mut self, id: u32) {
         protocol!("show_cover {id} waking={:?}", self.waking.map(|w| w.0));
-        if self.waking.take().is_none_or(|w| w.0 != id) || id != self.active {
+        // Eine verspätete Antwort für einen früheren Tab darf den Auftrag des jetzigen nicht löschen.
+        if self.waking.is_none_or(|w| w.0 != id) || id != self.active {
             return;
         }
+        self.waking = None;
         self.cover_for = Some((id, Instant::now()));
         if cfg!(windows) {
             self.layout();
