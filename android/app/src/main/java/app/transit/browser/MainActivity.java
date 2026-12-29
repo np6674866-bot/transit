@@ -20,6 +20,7 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Insets;
 import android.graphics.Paint;
+import android.graphics.Rect;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.Icon;
@@ -39,6 +40,7 @@ import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.util.Rational;
 import android.view.Gravity;
+import android.view.PixelCopy;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
@@ -117,7 +119,7 @@ public class MainActivity extends Activity {
     private TextView count, blockedCount;
     private ImageView shield;
     private ProgressBar progress;
-    private View tabSheet;
+    private Overview tabSheet;
     private View custom;
     private WebChromeClient.CustomViewCallback customDone;
     private boolean typing;
@@ -150,6 +152,7 @@ public class MainActivity extends Activity {
             Tab tab = new Tab(t.optString("url"), false);
             tab.title = t.optString("title");
             tab.desktop = t.optBoolean("desktop");
+            if (!t.optString("key").isEmpty()) tab.key = t.optString("key");
             tabs.add(tab);
         }
         int at = store.session.optInt("active");
@@ -169,6 +172,13 @@ public class MainActivity extends Activity {
             new Thread(Kern::update).start();
         }
         if (store.on("updates", true)) lookForUpdate(false);
+        tidyPictures();
+    }
+
+    private void tidyPictures() {
+        Set<String> keys = new HashSet<>();
+        for (Tab t : tabs) keys.add(t.key);
+        Tab.tidy(this, keys);
     }
 
     @Override protected void onNewIntent(Intent intent) {
@@ -210,7 +220,7 @@ public class MainActivity extends Activity {
         for (Tab t : tabs) {
             if (t.secret) continue;
             if (t == active) at = out.length();
-            try { out.put(new JSONObject().put("url", t.address()).put("title", t.title).put("desktop", t.desktop)); }
+            try { out.put(new JSONObject().put("url", t.address()).put("title", t.title).put("desktop", t.desktop).put("key", t.key)); }
             catch (JSONException ignored) { }
         }
         store.saveSession(out, at);
@@ -343,6 +353,7 @@ public class MainActivity extends Activity {
             if (Build.VERSION.SDK_INT >= 30) {
                 Insets in = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
                 body.setPadding(in.left, in.top, in.right, in.bottom);
+                if (tabSheet != null) tabSheet.setPadding(in.left, in.top, in.right, in.bottom);
                 return WindowInsets.CONSUMED;
             }
             body.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(), insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
@@ -410,14 +421,19 @@ public class MainActivity extends Activity {
         for (Tab t : tabs) if (t.secret == active.secret) n++;
         count.setText(n > 99 ? ":D" : String.valueOf(n));
         bar.setBackgroundColor(active.secret ? 0xff241c3d : STRIP);
-        getWindow().setNavigationBarColor(isApp() ? GROUND : active.secret ? 0xff241c3d : STRIP);
+        colorBars();
         shield.setAlpha(Kern.active(url) && !Pages.internal(url) ? 1f : .4f);
         int blocked = active.blocked.get();
         blockedCount.setVisibility(blocked > 0 ? View.VISIBLE : View.GONE);
         blockedCount.setText(blocked > 999 ? "999+" : String.valueOf(blocked));
         progress.setVisibility(active.loading ? View.VISIBLE : View.INVISIBLE);
         progress.setProgress(active.progress);
-        if (Build.VERSION.SDK_INT >= 26 && active.secret) getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        protect();
+    }
+
+    /** Privates erscheint weder auf Bildschirmfotos noch in Androids App-Übersicht. */
+    private void protect() {
+        if (active != null && active.secret || tabSheet != null && tabSheet.secret()) getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
     }
 
@@ -435,6 +451,7 @@ public class MainActivity extends Activity {
     private void show(Tab tab) {
         if (active != null && active != tab && active.view != null) {
             active.used = System.currentTimeMillis();
+            if (tabSheet == null) photograph(active, null);
             active.view.onPause();
             pageArea.removeView(active.view);
         }
@@ -482,6 +499,7 @@ public class MainActivity extends Activity {
         if (i < 0) return;
         if (isApp()) { finishAndRemoveTask(); return; }
         tabs.remove(tab);
+        tidyPictures();
         boolean was = tab == active;
         if (was) active = null;
         unload(tab, false);
@@ -877,6 +895,9 @@ public class MainActivity extends Activity {
 
         @Override public void onCloseWindow(WebView window) { close(tab); }
 
+        /** Ohne dies legt Android ein riesiges graues Abspielzeichen über jedes Video. */
+        @Override public Bitmap getDefaultVideoPoster() { return Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888); }
+
         @Override public void onShowCustomView(View view, CustomViewCallback callback) {
             if (custom != null) { callback.onCustomViewHidden(); return; }
             custom = view;
@@ -1237,57 +1258,73 @@ public class MainActivity extends Activity {
 
     // --- Tab-Übersicht -------------------------------------------------------------------------------------------------------
 
+    /** Macht ein kleines Bild der sichtbaren Seite und ruft danach {@code then} auf. */
+    private void photograph(Tab tab, Runnable then) {
+        int w = pageArea.getWidth(), h = Math.min(pageArea.getHeight(), w * 5 / 4);
+        boolean visible = tab.view != null && tab.view.getParent() == pageArea && body.getVisibility() == View.VISIBLE && w > 0 && h > 0;
+        Runnable[] once = {then};
+        Runnable go = () -> { Runnable x = once[0]; once[0] = null; if (x != null && !isDestroyed()) x.run(); };
+        if (!visible) { go.run(); return; }
+        int[] at = new int[2];
+        pageArea.getLocationInWindow(at);
+        int small = Math.min(w, 420);
+        Bitmap b = Bitmap.createBitmap(small, Math.max(1, small * h / w), Bitmap.Config.RGB_565);
+        try {
+            PixelCopy.request(getWindow(), new Rect(at[0], at[1], at[0] + w, at[1] + h), b, result -> {
+                if (result == PixelCopy.SUCCESS) tab.picture(this, b);
+                go.run();
+            }, main);
+            main.postDelayed(go, 300);   // Dauert es länger, eben ohne neues Bild.
+        } catch (IllegalArgumentException e) { go.run(); }
+    }
+
     private void showTabs() {
-        closeSheets();
-        LinearLayout all = new LinearLayout(this);
-        all.setOrientation(LinearLayout.VERTICAL);
-        all.setBackgroundColor(GROUND);
-        all.setClickable(true);
-        ScrollView scroll = new ScrollView(this);
-        LinearLayout list = new LinearLayout(this);
-        list.setOrientation(LinearLayout.VERTICAL);
-        list.setPadding(dp(12), dp(12), dp(12), dp(12));
-        list.setGravity(Gravity.BOTTOM);
-        for (Tab t : tabs) {
-            LinearLayout r = row(t.secret ? R.drawable.z_mask : Pages.internal(t.address()) ? R.drawable.z_home : R.drawable.z_globe, t.name(),
-                Pages.internal(t.address()) ? null : Store.shorten(t.address()), v -> { closeSheets(); show(t); });
-            if (t.icon != null) ((ImageView) r.getChildAt(0)).setImageBitmap(t.icon);
-            int color = t == active ? 0xff343a4a : t.secret ? 0xff241c3d : RAISED;
-            r.setBackground(new RippleDrawable(ColorStateList.valueOf(0x22ffffff), round(color, 14), round(Color.WHITE, 14)));
-            r.setPadding(dp(16), dp(2), dp(4), dp(2));
-            r.addView(button(R.drawable.z_close, "Tab schließen", v -> { close(t); showTabs(); }), new LinearLayout.LayoutParams(dp(48), dp(48)));
-            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
-            p.setMargins(0, 0, 0, dp(8));
-            list.addView(r, p);
-        }
-        scroll.addView(list);
-        scroll.setFillViewport(true);
-        all.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
-        LinearLayout foot = new LinearLayout(this);
-        foot.setBackgroundColor(STRIP);
-        foot.setPadding(dp(6), dp(6), dp(6), dp(6));
-        foot.addView(button(R.drawable.z_trash, "Alle schließen", v -> new AlertDialog.Builder(this).setMessage(tabs.size() == 1 ? "Diesen Tab schließen?" : "Alle " + tabs.size() + " Tabs schließen?")
-            .setNegativeButton("Abbrechen", null).setPositiveButton("Schließen", (d, w) -> { closeSheets(); for (Tab t : new ArrayList<>(tabs)) if (tabs.size() > 1 || t != active) close(t); close(active); }).show()),
-            new LinearLayout.LayoutParams(0, dp(44), 1));
-        foot.addView(button(R.drawable.z_mask, "Neuer privater Tab", v -> { closeSheets(); newTab(Pages.url("home"), true); }), new LinearLayout.LayoutParams(0, dp(44), 1));
-        foot.addView(button(R.drawable.z_plus, "Neuer Tab", v -> { closeSheets(); newTab(Pages.url("home"), false); }), new LinearLayout.LayoutParams(0, dp(44), 1));
-        all.addView(foot);
-        FrameLayout shell = new FrameLayout(this);
-        shell.setBackgroundColor(GROUND);
-        shell.setPadding(body.getPaddingLeft(), body.getPaddingTop(), body.getPaddingRight(), body.getPaddingBottom());
-        shell.addView(all, new FrameLayout.LayoutParams(-1, -1));
-        root.addView(shell, new FrameLayout.LayoutParams(-1, -1));
-        tabSheet = shell;
+        if (typing) leaveAddress();
+        closeFind();
+        photograph(active, () -> { if (tabSheet == null) overview(); });
+    }
+
+    private void overview() {
+        Overview o = new Overview(this, new Overview.Host() {
+            @Override public List<Tab> tabs() { return tabs; }
+            @Override public Tab active() { return active; }
+            @Override public void open(Tab tab) { show(tab); closeSheets(); }
+            @Override public void close(Tab tab) {
+                boolean last = tabs.size() == 1;
+                MainActivity.this.close(tab);
+                if (last) closeSheets();
+            }
+            @Override public void turned() { protect(); }
+            @Override public void fresh(boolean secret) { newTab(Pages.url("home"), secret); closeSheets(); }
+            @Override public void closeAll(boolean secret) {
+                for (Tab t : new ArrayList<>(tabs)) if (t.secret == secret && t != active) MainActivity.this.close(t);
+                if (active.secret == secret) MainActivity.this.close(active);
+                closeSheets();
+            }
+        }, active.secret);
+        o.setPadding(body.getPaddingLeft(), body.getPaddingTop(), body.getPaddingRight(), body.getPaddingBottom());
+        root.addView(o, new FrameLayout.LayoutParams(-1, -1));
+        tabSheet = o;
+        o.setAlpha(0);
+        o.animate().alpha(1).setDuration(130);
         // Vorleseprogramme sollen nicht auf das treffen, was darunter liegt.
         body.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
-        // Der offene Tab soll zu sehen sein.
-        scroll.post(() -> { View v = list.getChildAt(tabs.indexOf(active)); if (v != null) scroll.scrollTo(0, v.getBottom() - scroll.getHeight() + dp(20)); });
+        colorBars();
+    }
+
+    private void colorBars() {
+        int below = tabSheet != null ? tabSheet.ground() : isApp() ? GROUND : active != null && active.secret ? 0xff241c3d : STRIP;
+        getWindow().setNavigationBarColor(below);
+        getWindow().setStatusBarColor(tabSheet != null ? tabSheet.ground() : GROUND);
     }
 
     private void closeSheets() {
-        if (tabSheet != null) root.removeView(tabSheet);
+        if (tabSheet == null) return;
+        root.removeView(tabSheet);
         tabSheet = null;
+        protect();
         body.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
+        colorBars();
     }
 
     // --- Auf der Seite suchen ----------------------------------------------------------------------------------------------------
