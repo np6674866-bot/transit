@@ -22,7 +22,7 @@ def bild(name):
 
 def baum():
     for _ in range(6):
-        adb('shell', 'uiautomator', 'dump', '/sdcard/b.xml')
+        adb('shell', 'rm', '-f', '/sdcard/b.xml'); adb('shell', 'uiautomator', 'dump', '/sdcard/b.xml')
         x = adb('shell', 'cat', '/sdcard/b.xml')
         haengt = re.search(r'text="([^"]*) isn(?:\'|&apos;|&#39;|’)t responding"', x)
         if haengt:
@@ -195,7 +195,8 @@ def ton():
     # Tab schließen, während darin etwas läuft
     oeffne(SEITE + 'ton.html', 5); spielt('Ton spielt', 5); pid = adb('shell', 'pidof', APP).strip()
     tippe('Tabs', 2); warte('In Tabs suchen', 'Tab schließen'); tippe('Tab schließen', 3, oben=True); bild('zu')
-    pruefe('Tab mit laufendem Video schließen', adb('shell', 'pidof', APP).strip() == pid and vorne(), f'Prozess {pid}')
+    pruefe('Tab mit laufendem Video schließen', adb('shell', 'pidof', APP).strip() == pid and vorne() and 'Tontest' not in baum(), f'Prozess {pid}')
+    if APP in adb('logcat', '-d', '-b', 'crash'): ende()
     time.sleep(4); pruefe('Danach ist Ruhe', lief(3)[0] == 0 and not dienst())
     adb('shell', 'input', 'keyevent', 'KEYCODE_BACK'); time.sleep(1)
 
