@@ -22,6 +22,6 @@ for abi in ${ABIS:-arm64-v8a armeabi-v7a x86_64}; do
   CARGO_TARGET_DIR=$out cargo build --release --manifest-path android/kern/Cargo.toml --target "$triple"
   mkdir -p "$libs/$abi" && cp "$out/$triple/release/libtransit.so" "$libs/$abi/"
 done
-"${GRADLE:-gradle}" -p android --console=plain -q assembleRelease
+"${GRADLE:-android/gradlew}" -p android --console=plain -q assembleRelease
 mkdir -p dist && cp android/app/build/outputs/apk/release/app-release.apk dist/Transit-Android.apk
 ls -l dist/Transit-Android.apk
