@@ -178,7 +178,8 @@ def lief(sekunden):
 
 def spielt(name, sekunden=10):
     time.sleep(sekunden + 1); n, mehr = lief(sekunden)
-    pruefe(name, n > sekunden * .6, f'{n:.1f} s Ton in {sekunden} s, {mehr}')
+    # YouTube und andere halten an, sobald sie merken, dass niemand hinsieht.
+    pruefe(name, n > sekunden * .6 and "'versteckt': '0'" in mehr, f'{n:.1f} s Ton in {sekunden} s, {mehr}')
 
 def dienst(): return 'isForeground=true' in adb('shell', 'dumpsys', 'activity', 'services', f'{APP}/.Audio')
 
