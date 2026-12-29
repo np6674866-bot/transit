@@ -12,15 +12,26 @@ def adb(*a, roh=False, t=90):
     return r.stdout if roh else r.stdout.decode('utf-8', 'replace') + r.stderr.decode('utf-8', 'replace')
 
 def bild(name):
+    if "isn't responding" in adb('shell', 'dumpsys', 'window', 'windows') or 'Application Not Responding' in adb('shell', 'dumpsys', 'window', 'windows'): baum()
     data = adb('exec-out', 'screencap', '-p', roh=True)
     open(f'bilder/{name}.png', 'wb').write(data)
     subprocess.run(['convert', f'bilder/{name}.png', '-resize', '420x', '-quality', '72', f'bilder/{name}.jpg'])
     print(f'BILD {name}', base64.b64encode(open(f'bilder/{name}.jpg', 'rb').read()).decode(), flush=True)
 
 def baum():
-    for _ in range(4):
+    for _ in range(6):
         adb('shell', 'uiautomator', 'dump', '/sdcard/b.xml')
         x = adb('shell', 'cat', '/sdcard/b.xml')
+        haengt = re.search(r'text="([^"]*) isn(?:\'|&apos;|&#39;|’)t responding"', x)
+        if haengt:
+            # Hängt etwas vom Emulator selbst, wegtippen; Transit darf nicht hängen.
+            print('Hängt:', haengt.group(1), flush=True)
+            if 'Transit' in haengt.group(1): fehler.append('Transit reagiert nicht')
+            k = re.search(r'text="Wait"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', x)
+            if k:
+                l, o, r, u = map(int, k.groups())
+                adb('shell', 'input', 'tap', str((l + r) // 2), str((o + u) // 2)); time.sleep(2)
+            continue
         if '<hierarchy' in x: return x
         time.sleep(1)
     return ''
