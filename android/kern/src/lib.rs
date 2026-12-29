@@ -262,6 +262,11 @@ mod bridge_tests {
         assert!(s.site_script(key).unwrap().contains("adPlacements"));
         assert!(hello(&s, "https://www.spiegel.de/").contains(".rules("));
         assert_eq!(hello(&s, "https://claude.ai/"), "");
+        // Werbeflächen verschwinden, sobald die Seite ihre Klassennamen meldet.
+        for page in ["https://www.spiegel.de/", "http://10.0.2.2:8123/blocker.html"] {
+            hello(&s, page);
+            assert!(names(&s, page, r#"{"t":"names","c":["ad-slot","ad-banner","text"],"i":[]}"#).contains("ad-"), "{page}");
+        }
         let _ = std::fs::remove_dir_all(dir);
     }
 }

@@ -63,6 +63,7 @@ adb('shell', 'settings', 'put', 'secure', 'immersive_mode_confirmations', 'confi
 adb('logcat', '-c')
 print(adb('shell', 'am', 'start', '-W', '-n', f'{APP}/.MainActivity').strip()); time.sleep(10)
 bild('start'); x = baum()
+if 'YouTube' not in x: time.sleep(4); x = baum()     # Texte aus Webseiten kommen etwas später dazu
 pruefe('Startseite mit Kacheln', 'YouTube' in x and 'Wikipedia' in x)
 
 oeffne(SEITE + 'blocker.html', 9); x = baum(); bild('blocker')
@@ -76,8 +77,19 @@ pruefe('Vorschläge', 'Wikipedia' in x and 'wikipedia.org' in x)
 tippe('Wikipedia', 9); bild('wikipedia'); pruefe('Vorschlag öffnet die Seite', 'ikipedia' in baum())
 
 tippe('Menü'); bild('menue'); tippe('Lesezeichen')     # der Stern oben im Menü
-tippe('Tabs', 2); bild('tabs'); x = baum(); pruefe('Tab-Übersicht', 'Blockertest' in x and 'Neuer privater Tab' in x)
-tippe('Blockertest.*', 3); pruefe('Tab gewechselt', 'ERGEBNIS' in baum())
+tippe('Tabs', 2); bild('tabs'); x = baum(); pruefe('Tab-Übersicht', 'Startseite' in x and 'Neuer privater Tab' in x)
+tippe('Startseite', 3); bild('gewechselt'); pruefe('Tab gewechselt', 'Kacheln' in baum() or 'Hinzufügen' in baum())
+adb('shell', 'input', 'keyevent', 'KEYCODE_BACK'); time.sleep(1); adb('shell', 'am', 'start', '-n', f'{APP}/.MainActivity'); time.sleep(2)
+
+# PC-Ansicht, privater Tab, Website als App
+oeffne(SEITE + 'agent.html', 5); x = baum(); pruefe('Kennung wie ein Browser', 'Mobile Safari' in x and '; wv' not in x and 'Version/4' not in x, (re.search(r'Mozilla[^"]*', x) or [''])[0])
+tippe('Menü'); tippe('PC-Ansicht', 5); x = baum(); bild('pc'); pruefe('PC-Ansicht', 'X11; Linux' in x and 'Mobile' not in x)
+adb('shell', 'am', 'start', '-n', f'{APP}/.AppActivity', '-a', 'android.intent.action.VIEW', '-d', SEITE + 'agent.html', '--es', 'name', 'Testapp'); time.sleep(6); bild('app'); x = baum()
+pruefe('Website als App ohne Leiste', 'Mozilla' in x and 'Menü' not in x)
+adb('shell', 'am', 'start', '-n', f'{APP}/.MainActivity'); time.sleep(3)
+tippe('Menü'); tippe('Neuer privater Tab', 5); x = baum(); pruefe('Privater Tab', 'Privater Tab' in x and 'Privat suchen' in x)
+print('Privates Bild ist geschützt:', len(adb('exec-out', 'screencap', '-p', roh=True)) < 60000)
+tippe('Tabs', 2); bild('mitprivat'); tippe('Startseite', 3)
 
 # Vollbild und Mini-Player
 oeffne(SEITE + 'video.html', 6); tippe('Vollbild', 4); bild('vollbild')
@@ -95,7 +107,7 @@ oeffne('https://gibt-es-nicht.transit-test.invalid/', 5); bild('fehler'); pruefe
 # Beenden und neu starten: Die Tabs müssen wieder da sein.
 adb('shell', 'input', 'keyevent', 'KEYCODE_HOME'); time.sleep(2); adb('shell', 'am', 'force-stop', APP)
 adb('shell', 'am', 'start', '-n', f'{APP}/.MainActivity'); time.sleep(9); tippe('Tabs', 2); bild('nachher')
-pruefe('Tabs nach Neustart', 'Blockertest' in baum())
+pruefe('Tabs nach Neustart', 'Videotest' in baum())
 
 print('Speicher:', re.findall(r'TOTAL PSS:\s+\d+|TOTAL\s+\d+', adb('shell', 'dumpsys', 'meminfo', APP))[:1])
 crash = adb('logcat', '-d', '-b', 'crash')
