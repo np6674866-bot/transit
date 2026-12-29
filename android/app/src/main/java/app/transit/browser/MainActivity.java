@@ -194,6 +194,14 @@ public class MainActivity extends Activity {
         save();
     }
 
+    private final Runnable saver = this::save;
+
+    /** Android darf die App jederzeit beenden; darum nicht erst beim Verlassen sichern. */
+    private void saveSoon() {
+        main.removeCallbacks(saver);
+        main.postDelayed(saver, 800);
+    }
+
     private void save() {
         store.saveHistory();
         if (isApp()) return;
@@ -209,6 +217,7 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        main.removeCallbacksAndMessages(null);
         for (Tab t : tabs) unload(t, false);
         dropPrivateData();
         super.onDestroy();
@@ -436,6 +445,7 @@ public class MainActivity extends Activity {
         tab.view.requestFocus();
         typing = false;
         refresh();
+        saveSoon();
         // Die am längsten unbenutzten Seiten geben ihren Speicher her; sie laden beim Öffnen neu.
         List<Tab> alive = new ArrayList<>();
         for (Tab t : tabs) if (t.view != null && t != active) alive.add(t);
@@ -479,7 +489,7 @@ public class MainActivity extends Activity {
         for (Tab t : tabs) secrets |= t.secret;
         if (tab.secret && !secrets) dropPrivateData();
         if (tabs.isEmpty()) { newTab(Pages.url("home"), false); return; }
-        if (!was) { refresh(); return; }
+        if (!was) { refresh(); saveSoon(); return; }
         Tab next = null;
         for (Tab t : tabs) if (t.id == tab.opener) next = t;
         if (next == null) for (Tab t : tabs) if (t.secret == tab.secret) next = t;
@@ -772,6 +782,7 @@ public class MainActivity extends Activity {
         @Override public void onPageFinished(WebView view, String url) {
             tab.loading = false;
             if (tab == active) refresh();
+            saveSoon();
         }
 
         @Override public void onReceivedError(WebView view, WebResourceRequest r, WebResourceError e) {
