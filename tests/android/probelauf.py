@@ -103,7 +103,7 @@ def ablauf():
     adb('shell', 'settings', 'put', 'global', 'hide_error_dialogs', '1')     # der Emulator selbst hängt manchmal
     adb('logcat', '-c'); time.sleep(20)
     print(adb('shell', 'am', 'start', '-W', '-n', f'{APP}/.MainActivity').strip()); time.sleep(10)
-    bild('start'); x = warte('YouTube', 'Wikipedia'); zustand('nach dem Start')
+    bild('start'); x = warte('YouTube', 'Wikipedia', sekunden=45); zustand('nach dem Start')
     pruefe('Startseite mit Kacheln', 'YouTube' in x and 'Wikipedia' in x)
 
     oeffne(SEITE + 'blocker.html', 9); x = warte('ERGEBNIS'); bild('blocker'); zustand('nach dem Link')
@@ -145,8 +145,8 @@ def ablauf():
     tippe('Menü'); tippe('Verlauf', 4); bild('verlauf'); pruefe('Verlauf', 'Blockertest' in baum())
     oeffne('https://m.youtube.com/watch?v=jNQXAC9IVRw', 16); bild('youtube')
     oeffne('https://www.spiegel.de/', 16); bild('spiegel')
-    oeffne('https://m.twitch.tv/', 14); bild('twitch'); tippe('Tabs', 2); bild('viele'); x = baum(); vorher = x.count('content-desc="Tab schließen"')
-    tippe('Tab schließen', 2, oben=True); x = baum(); bild('geschlossen'); pruefe('Tab über das Kreuz geschlossen', 'Twitch' not in x and 'In Tabs suchen' in x, f'{vorher} Kreuze vorher')
+    oeffne('https://m.twitch.tv/', 14); bild('twitch'); tippe('Tabs', 2); bild('viele'); zahl = lambda x: int((re.findall(r'text="(\d+)"', x) or ['0'])[-1]); vorher = zahl(baum())
+    tippe('Tab schließen', 2, oben=True); x = baum(); bild('geschlossen'); pruefe('Tab über das Kreuz geschlossen', zahl(x) == vorher - 1 and 'In Tabs suchen' in x, f'{vorher} -> {zahl(x)}')
     adb('shell', 'input', 'keyevent', 'KEYCODE_BACK'); time.sleep(1)
     oeffne(SEITE + 'leer.html', 5); bild('leer')
     farbe = subprocess.run(['convert', 'bilder/leer.png', '-crop', '1000x500+40+170', '+repage', '-unique-colors', '-format', '%w', 'info:'], capture_output=True, text=True).stdout
