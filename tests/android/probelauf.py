@@ -36,9 +36,11 @@ def baum():
         time.sleep(1)
     return ''
 
-def finde(text, x=None):
-    """Mitte des ersten Elements, dessen Text oder Beschreibung passt."""
-    for n in re.findall(r'<node [^>]*>', x or baum()):
+def finde(text, x=None, oben=False):
+    """Mitte des ersten Elements, dessen Text oder Beschreibung passt. Mit oben=True des letzten:
+    Die Tab-Übersicht liegt über der Leiste, und beide haben Knöpfe mit denselben Namen."""
+    knoten = re.findall(r'<node [^>]*>', x or baum())
+    for n in reversed(knoten) if oben else knoten:
         if re.search(rf'(text|content-desc)="{text}"', n):
             a, b, c, d = map(int, re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', n).groups())
             return (a + c) // 2, (b + d) // 2
@@ -55,8 +57,8 @@ def warte(*woerter, sekunden=20):
 def zustand(wann):
     print('Prozess', wann, adb('shell', 'pidof', APP).strip(), flush=True)
 
-def tippe(text, warte=1.5):
-    p = finde(text)
+def tippe(text, warte=1.5, oben=False):
+    p = finde(text, oben=oben)
     if not p:
         fehler.append(f'nicht gefunden: {text}')
         return False
@@ -113,7 +115,7 @@ def ablauf():
     tippe('In Tabs suchen'); adb('shell', 'input', 'text', 'wiki'); time.sleep(2); bild('tabsuche'); x = baum()
     pruefe('In Tabs suchen', 'Wikipedia' in x and 'text="Startseite"' not in x)
     adb('shell', 'input', 'keyevent', '--longpress', *['KEYCODE_DEL'] * 5); time.sleep(1); adb('shell', 'input', 'keyevent', 'KEYCODE_BACK'); time.sleep(1)
-    tippe('Startseite(, offen)?', 3); bild('gewechselt'); pruefe('Tab gewechselt', 'Hinzufügen' in warte('Hinzufügen', sekunden=8))
+    tippe('Startseite', 3, oben=True); bild('gewechselt'); x = warte('Hinzufügen', sekunden=8); pruefe('Tab gewechselt', 'Hinzufügen' in x and 'In Tabs suchen' not in x)
     adb('shell', 'input', 'keyevent', 'KEYCODE_BACK'); time.sleep(1); adb('shell', 'am', 'start', '-n', f'{APP}/.MainActivity'); time.sleep(2)
 
     # PC-Ansicht, privater Tab, Website als App
@@ -124,7 +126,7 @@ def ablauf():
     adb('shell', 'am', 'start', '-n', f'{APP}/.MainActivity'); time.sleep(3)
     tippe('Menü'); tippe('Neuer privater Tab', 5); x = baum(); pruefe('Privater Tab', 'Privater Tab' in x and 'Privat suchen' in x)
     print('Privates Bild ist geschützt:', len(adb('exec-out', 'screencap', '-p', roh=True)) < 60000)
-    tippe('Tabs', 2); x = baum(); pruefe('Private Tabs getrennt', 'text="Kennung"' not in x); tippe('Tabs', 2); tippe('Kennung', 3)
+    tippe('Tabs', 2); x = baum(); pruefe('Private Tabs getrennt', 'text="Kennung"' not in x); tippe('Tabs', 2, oben=True); tippe('Kennung', 3, oben=True); pruefe('Zurück zum normalen Tab', 'In Tabs suchen' not in baum())
 
     # Vollbild und Mini-Player
     oeffne(SEITE + 'video.html', 6); tippe('Vollbild', 4); bild('vollbild')
@@ -136,13 +138,18 @@ def ablauf():
     tippe('Menü'); tippe('Verlauf', 4); bild('verlauf'); pruefe('Verlauf', 'Blockertest' in baum())
     oeffne('https://m.youtube.com/watch?v=jNQXAC9IVRw', 16); bild('youtube')
     oeffne('https://www.spiegel.de/', 16); bild('spiegel')
-    oeffne('https://m.twitch.tv/', 14); bild('twitch'); tippe('Tabs', 2); bild('viele'); adb('shell', 'input', 'keyevent', 'KEYCODE_BACK'); time.sleep(1)
+    oeffne('https://m.twitch.tv/', 14); bild('twitch'); tippe('Tabs', 2); bild('viele'); x = baum(); vorher = x.count('content-desc="Tab schließen"')
+    tippe('Tab schließen', 2, oben=True); x = baum(); bild('geschlossen'); pruefe('Tab über das Kreuz geschlossen', 'Twitch' not in x and 'In Tabs suchen' in x, f'{vorher} Kreuze vorher')
+    adb('shell', 'input', 'keyevent', 'KEYCODE_BACK'); time.sleep(1)
+    oeffne(SEITE + 'leer.html', 5); bild('leer')
+    farbe = subprocess.run(['convert', 'bilder/leer.png', '-crop', '1000x500+40+170', '+repage', '-unique-colors', '-format', '%w', 'info:'], capture_output=True, text=True).stdout
+    pruefe('Kein graues Abspielzeichen', farbe.strip() == '1', f'{farbe} Farben in der Videofläche')
     oeffne('https://gibt-es-nicht.transit-test.invalid/', 5); bild('fehler'); pruefe('Fehlerseite', 'Diese Adresse gibt es nicht' in baum() or 'erreichbar' in baum())
 
     # Beenden und neu starten: Die Tabs müssen wieder da sein.
     adb('shell', 'input', 'keyevent', 'KEYCODE_HOME'); time.sleep(2); adb('shell', 'am', 'force-stop', APP)
     adb('shell', 'am', 'start', '-n', f'{APP}/.MainActivity'); time.sleep(9); tippe('Tabs', 2); bild('nachher'); tippe('Weitere Befehle'); pruefe('Menü der Übersicht', 'Alle Tabs schließen' in baum()); adb('shell', 'input', 'keyevent', 'KEYCODE_BACK'); time.sleep(1)
-    pruefe('Tabs nach Neustart', 'Videotest' in baum())
+    tippe('In Tabs suchen'); adb('shell', 'input', 'text', 'video'); time.sleep(2); x = baum(); pruefe('Tabs nach Neustart', 'Videotest' in x and 'Leeres Video' in x)
 
     print('Speicher:', re.findall(r'TOTAL PSS:\s+\d+|TOTAL\s+\d+', adb('shell', 'dumpsys', 'meminfo', APP))[:1])
     zustand('am Ende')
