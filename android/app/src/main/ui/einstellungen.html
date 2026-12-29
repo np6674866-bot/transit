@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<title>Einstellungen</title>
+<link rel="stylesheet" href="common.css">
+<link rel="stylesheet" href="settings.css">
+<main>
+  <header><img src="logo.png" width="42" height="42" alt=""><h1>Einstellungen</h1></header>
+  <h2>Transit</h2>
+  <div class="line"><span>Standardbrowser<small id="default-info"></small></span> <button id="default">Festlegen</button></div>
+  <div class="line"><span>Neue Versionen<small id="news"></small></span> <button id="update">Suchen</button></div>
+  <label class="line">Automatisch nach Updates suchen <input type="checkbox" id="updates"></label>
+  <label class="line">Suchmaschine <select id="search_engine"></select></label>
+  <h2>Werbeblocker</h2>
+  <label class="line">Werbung blockieren <input type="checkbox" id="shield"></label>
+  <label class="line">Twitch-Werbung im Stream umgehen <input type="checkbox" id="twitch"></label>
+  <label class="line">Tracker blockieren <input type="checkbox" id="tracking"></label>
+  <label class="line"><span>Cookie-Banner ausblenden<small>Kann einzelne Seiten stören.</small></span> <input type="checkbox" id="cookies"></label>
+  <div class="line"><span>Filterlisten<small id="lists"></small></span> <button id="reload">Aktualisieren</button></div>
+  <div class="line top"><span>Seiten ohne Blocker</span> <ul id="exceptions"></ul></div>
+  <h2>Sicherheit und Daten</h2>
+  <label class="line">Immer verschlüsselt verbinden <input type="checkbox" id="https"></label>
+  <label class="line">Tracking-Anhängsel aus Links entfernen <input type="checkbox" id="clean_links"></label>
+  <label class="line">Verlauf speichern <input type="checkbox" id="history"></label>
+  <div class="line"><span>Browserdaten<small>Verlauf, Cookies und Zwischenspeicher. Du wirst überall abgemeldet.</small></span> <button id="clear" class="danger">Löschen</button></div>
+  <h2>Hintergrund der Startseite</h2>
+  <fieldset id="photos"></fieldset>
+  <fieldset id="scenes"></fieldset>
+  <footer id="about"></footer>
+</main>
+<script src="common.js"></script>
+<script src="scenes.js"></script>
+<script src="einstellungen.js"></script>
+</html>

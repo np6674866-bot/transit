@@ -1,0 +1,32 @@
+[package]
+name = "kern"
+version = "0.1.0"
+edition = "2024"
+description = "Werbeblocker von Transit als Bibliothek für Android"
+license = "GPL-3.0-or-later"
+
+[lib]
+name = "transit"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+adblock = { version = "0.14", default-features = false, features = ["embedded-domain-resolver", "full-regex-handling", "content-blocking", "css-validation"] }
+base64 = "0.22"
+flate2 = "1"
+jni = "0.21"
+percent-encoding = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+# Android hat keine Systembibliothek für TLS, die sich von hier aus nutzen lässt.
+ureq = { version = "3", default-features = false, features = ["rustls", "gzip"] }
+url = "2"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 4
+strip = true
+
+[profile.dev.package."*"]
+opt-level = 2

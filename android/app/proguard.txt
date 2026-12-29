@@ -1,0 +1,2 @@
+# Aus Rust heraus über den Namen gefunden.
+-keep class app.transit.browser.Kern { native <methods>; }

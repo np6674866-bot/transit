@@ -1,0 +1,35 @@
+# Baut die Android-App und bedient sie auf einem virtuellen Handy.
+name: Android
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  handy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.gradle/caches
+            android/kern/target
+          key: android-${{ hashFiles('android/kern/Cargo.lock', 'android/app/build.gradle', 'rust-toolchain.toml') }}
+      - run: rustup toolchain install
+      - name: Bauen
+        run: |
+          yes | "$ANDROID_HOME"/cmdline-tools/latest/bin/sdkmanager "platforms;android-36" "build-tools;36.0.0" > /dev/null
+          ABIS=x86_64 tools/build-android.sh
+      - run: echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules && sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm; sudo apt-get install -y imagemagick
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: python3 tests/android/probelauf.py dist/Transit-Android.apk

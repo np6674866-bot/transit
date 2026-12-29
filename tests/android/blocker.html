@@ -1,0 +1,9 @@
+<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Blockertest</title>
+<body style="font:20px sans-serif;padding:20px"><h1>Blockertest</h1><p id="e">läuft</p><div class="ad-banner adsbygoogle" style="height:90px;background:#fc0">Werbefläche</div><script>
+const laden = src => new Promise(ok => { const s = document.createElement('script'); s.src = src; s.onload = () => ok('geladen'); s.onerror = () => ok('gesperrt'); document.head.append(s); });
+(async () => {
+  const werbung = await laden('https://ad.doubleclick.net/ddm/ad.js'), tracker = await laden('https://www.google-analytics.com/analytics.js');
+  const ersatz = await laden('https://www.googletagservices.com/tag/js/gpt.js'), eigen = await laden('eigen.js');
+  await new Promise(r => setTimeout(r, 1500));
+  document.querySelector('#e').textContent = `ERGEBNIS werbung=${werbung} tracker=${tracker} ersatz=${ersatz}/${typeof window.googletag} eigen=${eigen} flaeche=${document.querySelector('.adsbygoogle').offsetHeight}`;
+})();</script></body></html>

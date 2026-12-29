@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="grund">#0b0d13</color>
+    <color name="leiste">#10131b</color>
+    <style name="Transit" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/grund</item>
+        <item name="android:statusBarColor">@color/grund</item>
+        <item name="android:navigationBarColor">@color/leiste</item>
+        <item name="android:colorAccent">#5b74f5</item>
+        <item name="android:colorPrimary">#10131b</item>
+    </style>
+    <style name="Blatt" parent="android:Theme.Material.Dialog.NoActionBar">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowAnimationStyle">@android:style/Animation.InputMethod</item>
+        <item name="android:backgroundDimAmount">0.5</item>
+        <item name="android:colorAccent">#5b74f5</item>
+    </style>
+    <color name="symbolgrund">#0d0f14</color>
+</resources>
