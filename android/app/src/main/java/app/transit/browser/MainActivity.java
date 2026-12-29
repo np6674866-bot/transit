@@ -1255,7 +1255,7 @@ public class MainActivity extends Activity {
         LinearLayout foot = new LinearLayout(this);
         foot.setBackgroundColor(STRIP);
         foot.setPadding(dp(6), dp(6), dp(6), dp(6));
-        foot.addView(button(R.drawable.z_trash, "Alle schließen", v -> new AlertDialog.Builder(this).setMessage("Alle " + tabs.size() + " Tabs schließen?")
+        foot.addView(button(R.drawable.z_trash, "Alle schließen", v -> new AlertDialog.Builder(this).setMessage(tabs.size() == 1 ? "Diesen Tab schließen?" : "Alle " + tabs.size() + " Tabs schließen?")
             .setNegativeButton("Abbrechen", null).setPositiveButton("Schließen", (d, w) -> { closeSheets(); for (Tab t : new ArrayList<>(tabs)) if (tabs.size() > 1 || t != active) close(t); close(active); }).show()),
             new LinearLayout.LayoutParams(0, dp(44), 1));
         foot.addView(button(R.drawable.z_mask, "Neuer privater Tab", v -> { closeSheets(); newTab(Pages.url("home"), true); }), new LinearLayout.LayoutParams(0, dp(44), 1));
@@ -1267,6 +1267,8 @@ public class MainActivity extends Activity {
         shell.addView(all, new FrameLayout.LayoutParams(-1, -1));
         root.addView(shell, new FrameLayout.LayoutParams(-1, -1));
         tabSheet = shell;
+        // Vorleseprogramme sollen nicht auf das treffen, was darunter liegt.
+        body.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         // Der offene Tab soll zu sehen sein.
         scroll.post(() -> { View v = list.getChildAt(tabs.indexOf(active)); if (v != null) scroll.scrollTo(0, v.getBottom() - scroll.getHeight() + dp(20)); });
     }
@@ -1274,6 +1276,7 @@ public class MainActivity extends Activity {
     private void closeSheets() {
         if (tabSheet != null) root.removeView(tabSheet);
         tabSheet = null;
+        body.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
     }
 
     // --- Auf der Seite suchen ----------------------------------------------------------------------------------------------------
