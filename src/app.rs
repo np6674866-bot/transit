@@ -417,7 +417,7 @@ impl App {
                 next = next.min(at + after);
             }
         }
-        if self.update_checked.is_none() && platform::CAN_INSTALL {
+        if self.update_checked.is_none() && platform::CAN_INSTALL && self.profile.settings.updates {
             next = next.min(self.began + Duration::from_secs(61));
         }
         if self.tabs.iter().any(|t| t.view.is_some() && t.id != self.active)
@@ -430,7 +430,9 @@ impl App {
     }
 
     pub fn tick(&mut self) {
-        protocol!("tick waking={:?} cover={:?}", self.waking.map(|w| w.0), self.cover_for.map(|c| c.0));
+        if self.waking.is_some() || self.cover_for.is_some() {
+            protocol!("tick waking={:?} cover={:?}", self.waking.map(|w| w.0), self.cover_for.map(|c| c.0));
+        }
         if self.notice.as_ref().is_some_and(|n| n.until <= Instant::now()) {
             self.notice = None;
             self.dirty = true;

@@ -12,8 +12,8 @@ Start-Sleep 12
 foreach ($a in 'https://www.netflix.com/browse', 'http://localhost:8123/english.html', 'transit://start') { Start-Process $exe -ArgumentList $a -Wait; Start-Sleep 9 }
 Bild 'offen'
 # Reihenfolge: Start, Netflix, Testseite, Start. Nach 1 Minute angehalten, nach 2 entladen.
-Start-Sleep 165; Bild 'schlafend'
-Add-Content protokoll.txt '' -ErrorAction SilentlyContinue
+Start-Sleep 135; $cpu = (Get-Process -Id $p.Id).CPU; Start-Sleep 30
+"Rechenzeit in 30 s Ruhe: $([Math]::Round((Get-Process -Id $p.Id).CPU - $cpu, 2)) s"; Bild 'schlafend'
 [Maus]::Klick(300, 25); Start-Sleep 1; Bild 'netflix1'; Start-Sleep 14; Bild 'netflix15'
 [Maus]::Klick(500, 25); Start-Sleep 6; Bild 'testseite6'
 [Maus]::Klick(80, 25); Start-Sleep 3
