@@ -9,3 +9,4 @@
 /android/app/src/main/assets
 *.jks
 *.keystore
+tests/twitch/node_modules
