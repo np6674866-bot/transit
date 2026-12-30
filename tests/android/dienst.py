@@ -11,11 +11,24 @@ def los(h):
         s = letzte[-1]; h.pruefe(name, (s['at'], s['an'], s['versteckt']) == ('0', '0', '1'), f"Twitch-Werbung={s['at']} Doubleclick={s['an']} erlaubte Seite={s['versteckt']}")
     try:
         from cdp import Seite
+        # Kleine Bildgröße: Große Streams überfordern den Emulator.
         h.oeffne('https://m.twitch.tv/bobross', 3); s = Seite('twitch.tv/bobross', 20)
-        for mal in range(2):
-            time.sleep(14)
-            print('TWITCH', s.js("""(async () => { const r = await navigator.serviceWorker.getRegistrations(); const c = navigator.serviceWorker.controller;
-              const text = c ? await fetch(c.scriptURL).then(x => x.text(), x => String(x)) : '';
-              return JSON.stringify({ dienst: c && c.scriptURL, angemeldet: r.map(x => x.active && x.active.scriptURL), faengt: /addEventListener\\(["']fetch|onfetch/.test(text), laenge: text.length, werbung: await fetch('https://edge.ads.twitch.tv/ads?bp=preroll', { mode: 'no-cors' }).then(() => 'DURCH', () => 'gesperrt') }); })()"""), flush=True)
-            s.js('location.reload()')
+        s.ruf('Runtime.enable'); s.ruf('Target.setAutoAttach', autoAttach=True, waitForDebuggerOnStart=False, flatten=True)
+        s.js('location.reload()'); gesehen, zeilen, beginn, gestellt = 0, [], time.time(), False
+        while time.time() - beginn < 75:
+            for e in s.ereignisse[gesehen:]:
+                gesehen += 1
+                if e['method'] == 'Target.attachedToTarget': s.ruf('Runtime.enable', e['params']['sessionId'])
+                if e['method'] == 'Runtime.consoleAPICalled':
+                    text = ' '.join(str(a.get('value', a.get('description', ''))) for a in e['params']['args'])
+                    if 'AD DEBUG' in text or 'SimulatedAds' in text: zeilen.append(f'{time.time() - beginn:3.0f} {text[:260]}')
+            if not gestellt and time.time() - beginn > 22:
+                gestellt = True
+                print('TWITCH vorher', s.js("""(async () => JSON.stringify({ videos: [...document.querySelectorAll('video')].map(v => [v.currentTime, v.paused, v.videoWidth]), dienst: !!navigator.serviceWorker.controller,
+                  werbeserver: await fetch('https://edge.ads.twitch.tv/ads?bp=preroll').then(r => r.status + ' ' + r.statusText, x => 'Netzfehler') }))()"""), flush=True)
+                s.js('simulateAds(1)')
+            if gestellt and time.time() - beginn > 50: s.js('window.fertig || (window.fertig = 1, simulateAds(0))')
+            time.sleep(.5)
+        print('\n'.join('TWITCH ' + z for z in dict.fromkeys(zeilen))); print('TWITCH nachher', s.js("JSON.stringify([...document.querySelectorAll('video')].map(v => [v.currentTime, v.paused, v.videoWidth]))"), flush=True)
+        h.bild('twitch'); h.pruefe('Twitch-Skript ersetzt Werbung in der App', any('Blocking' in z and 'backup found' in z for z in zeilen))
     except Exception as e: print('TWITCH nicht prüfbar:', repr(e)[:200], flush=True)

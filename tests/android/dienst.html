@@ -1,6 +1,7 @@
 <!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Diensttest</title><body style="font:20px sans-serif;padding:16px"><h1>Diensttest</h1><p id="e">läuft</p><script>
 // Dieselben Anfragen, einmal direkt und einmal über einen Hintergrunddienst, wie ihn m.twitch.tv benutzt.
-const holt = url => fetch(url, { mode: 'no-cors', cache: 'no-store' }).then(() => 1, () => 0);
+// 0: vom Blocker beantwortet. 1: durchgelassen, auch wenn der Server dann selbst ablehnt.
+const holt = url => fetch(url, { cache: 'no-store' }).then(r => (r.status === 403 && r.statusText === 'Blocked' ? 0 : 1), () => 1);
 const alle = async () => [await holt('https://edge.ads.twitch.tv/ads?bp=preroll'), await holt('https://ad.doubleclick.net/ddm/ad.js'), await holt('https://www.wikipedia.org/favicon.ico')];
 (async () => {
   const dienst = !!navigator.serviceWorker.controller, r = await alle();

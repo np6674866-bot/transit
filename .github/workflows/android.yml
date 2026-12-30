@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(inputs.teil && format('[{{"teil":"{0}","api":36}}]', inputs.teil) || '[{"teil":"bedienung","api":34},{"teil":"ton","api":34},{"teil":"ton","api":35},{"teil":"ton","api":36}]') }}
+        include: ${{ fromJSON(inputs.teil && format('[{{"teil":"{0}","api":36}}]', inputs.teil) || '[{"teil":"bedienung","api":34},{"teil":"ton","api":34},{"teil":"ton","api":35},{"teil":"ton","api":36},{"teil":"neu","api":36},{"teil":"dienst","api":36}]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 50
     steps:
