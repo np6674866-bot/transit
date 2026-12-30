@@ -8,7 +8,7 @@ final class Kern {
     static native void start(String ordner, String einstellungen);
     static native boolean ready();
     static native void configure(String einstellungen);
-    static native String update();
+    static native String update(boolean twitch);
     /** null: durchlassen, leer: sperren, sonst "Typ\nInhalt" als Ersatz. */
     static native byte[] check(String url, String seite, String quelle, String accept, boolean rahmen, String methode);
     static native boolean blocked(String url);

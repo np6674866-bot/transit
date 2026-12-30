@@ -175,7 +175,8 @@ public class MainActivity extends Activity {
         long day = 86_400_000, now = System.currentTimeMillis();
         if (now - store.settings.optLong("lists_at") > day) {
             store.set("lists_at", now);
-            new Thread(Kern::update).start();
+            boolean twitch = store.on("twitch_updates", false);
+            new Thread(() -> Kern.update(twitch)).start();
         }
         if (store.on("updates", true)) lookForUpdate(false);
         tidyPictures();
@@ -962,7 +963,7 @@ public class MainActivity extends Activity {
             case "lists" -> {
                 toast("Filterlisten werden geladen …");
                 new Thread(() -> {
-                    String error = Kern.update();
+                    String error = Kern.update(store.on("twitch_updates", false));
                     main.post(() -> { store.set("lists_at", System.currentTimeMillis()); toast(error == null ? "Filterlisten sind aktuell" : "Filterlisten konnten nicht ganz geladen werden"); sendSettings(tab); });
                 }).start();
             }

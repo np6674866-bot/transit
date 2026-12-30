@@ -1,5 +1,5 @@
 'use strict';
-const STANDARD = { shield: true, twitch: true, tracking: true, cookies: false, https: true, clean_links: true, history: true, updates: true, background_audio: true, dark: false, translate: true, search_engine: 'duckduckgo', background: 'halfdome' };
+const STANDARD = { shield: true, twitch: true, twitch_updates: false, tracking: true, cookies: false, https: true, clean_links: true, history: true, updates: true, background_audio: true, dark: false, translate: true, search_engine: 'duckduckgo', background: 'halfdome' };
 const KEYS = Object.keys(STANDARD).filter(k => k !== 'background');
 const node = id => document.getElementById(id);
 for (const key of KEYS) node(key).onchange = e => send('set', { key, value: e.target.type === 'checkbox' ? e.target.checked : e.target.value });

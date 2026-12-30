@@ -236,14 +236,16 @@ pub extern "system" fn Java_app_transit_browser_Kern_configure(mut env: JNIEnv, 
     }
 }
 
-/// Lädt neue Listen. Läuft lange und gehört in einen eigenen Thread. Gibt einen Fehler zurück.
+/// Lädt neue Listen und auf Wunsch das Twitch-Skript. Läuft lange und gehört in einen eigenen
+/// Thread. Gibt einen Fehler zurück.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_app_transit_browser_Kern_update(env: JNIEnv, _: JClass) -> jstring {
+pub extern "system" fn Java_app_transit_browser_Kern_update(env: JNIEnv, _: JClass, twitch: jboolean) -> jstring {
     let result = SHIELD.get().map(|s| {
         let c = s.config();
         let lists = lists::update(s.dir(), c.tracking, c.cookies);
+        let script = if twitch != 0 { lists::update_twitch(s.dir()) } else { Ok(()) };
         s.rebuild();
-        lists
+        lists.and(script)
     });
     give(&env, result.and_then(Result::err))
 }
