@@ -7,7 +7,7 @@ use tao::{
     window::WindowId,
 };
 
-use super::*;
+use super::{split::Split, *};
 use crate::profile::SavedWindow;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
@@ -77,6 +77,11 @@ pub(super) fn make_window(
         unfocused: None,
         trimmed: false,
         page_fullscreen: false,
+        split: None,
+        split_area: (0.0, 0.0, 1.0, 1.0),
+        dragging_split: false,
+        mouse: (-1.0, -1.0),
+        gap_cursor: false,
         notice: None,
         pushed: Instant::now(),
         dirty: true,
@@ -158,7 +163,7 @@ impl App {
         let session = &self.profile.session;
         let mut saved = SavedWindow { window: session.window, ..Default::default() };
         if self.profile.settings.restore_session {
-            (saved.tabs, saved.active) = (session.tabs.clone(), session.active);
+            (saved.tabs, saved.active, saved.split) = (session.tabs.clone(), session.active, session.split);
             let more = session.more.clone();
             self.orders.extend(more.into_iter().map(|saved| Order::Browser { saved, urls: Vec::new(), quiet: true }));
         }
@@ -261,6 +266,10 @@ impl App {
         if self.win.tabs.is_empty() {
             self.add_tab(pages::url("home"), None);
         }
+        let id = |i: usize| self.win.tabs.get(i).map(|t| t.id);
+        self.win.split = saved.split.filter(|s| s.0 != s.1).and_then(|(l, r, at)| {
+            Some(Split { left: id(l)?, right: id(r)?, at: if at.is_finite() { at.clamp(0.2, 0.8) } else { 0.5 } })
+        });
         let first = self.win.tabs[active.min(self.win.tabs.len() - 1)].id;
         self.layout();
         self.select(first);
@@ -275,9 +284,12 @@ impl App {
         if self.win.page_fullscreen {
             self.set_page_fullscreen(false);
         }
+        let partner = self.leave_split(id);
         let tab = self.win.tabs.remove(i);
         if self.win.active == id && !self.win.tabs.is_empty() {
-            self.select(self.win.tabs[i.min(self.win.tabs.len() - 1)].id);
+            self.select(partner.unwrap_or(self.win.tabs[i.min(self.win.tabs.len() - 1)].id));
+        } else if partner.is_some() {
+            self.layout();
         }
         self.win.dirty = true;
         Some(tab)
@@ -459,6 +471,10 @@ impl App {
     pub fn window_event(&mut self, key: WindowId, event: &WindowEvent) {
         let Some(no) = self.wins().find(|w| w.window.id() == key).map(|w| w.no) else { return };
         self.enter(no);
+        if self.split_event(event) {
+            self.enter(self.front);
+            return;
+        }
         match event {
             WindowEvent::CloseRequested => self.close_window(),
             WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => self.layout(),

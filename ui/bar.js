@@ -105,6 +105,8 @@ const renderTabs = first => {
     node.classList.toggle('busy', t.loading);
     node.classList.toggle('asleep', t.asleep);
     node.classList.toggle('private', t.private);
+    node.classList.toggle('left', t.beside === 'left');
+    node.classList.toggle('right', t.beside === 'right');
     if (t.private && !node.private) { node.private = true; const mask = icon('mask'); node.fallback.replaceWith(mask); node.fallback = mask; }
     node.snd.hidden = !t.playing && !t.muted;
     if (!node.snd.hidden) { setIcon(node.snd, t.muted ? 'silent' : 'sound'); node.snd.title = t.muted ? 'Ton an' : 'Stummschalten'; }
@@ -349,8 +351,4 @@ document.onmousedown = e => {
   e.preventDefault();
   send('window', { action: e.detail === 2 ? 'max' : 'drag' });
 };
-$('#tabs').addEventListener('wheel', e => {
-  const i = state.tabs.findIndex(t => t.id === state.active) + Math.sign(e.deltaY);
-  if (state.tabs[i]) send('select_tab', { id: state.tabs[i].id });
-}, { passive: true });
 send('ready');

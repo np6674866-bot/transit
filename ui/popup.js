@@ -74,7 +74,7 @@ window.transit = {
     box.animate([{ opacity: 0, transform: 'translateY(-7px)' }, { opacity: 1, transform: 'none' }], { duration: 130, easing: 'cubic-bezier(.2,.8,.2,1)' });
   },
   pick(index) { [...box.children].forEach((n, i) => n.classList.toggle('on', i === index)); },
-  menu(memory, app) {
+  menu(memory, app, split) {
     const item = (iconName, label, cmd, key = '') =>
       row(iconName, label, { onclick: () => send('menu', { action: cmd }) }, el('kbd', { textContent: key }));
     box.replaceChildren(
@@ -83,6 +83,7 @@ window.transit = {
       item('mask', 'Neuer privater Tab', 'private', 'Strg+Umschalt+N'),
       item('reload', 'Tab wieder öffnen', 'reopen', 'Strg+Umschalt+T'),
       item('search', 'Tabs durchsuchen', 'find', 'Strg+Umschalt+A'),
+      item('split', split ? 'Wieder eine Seite zeigen' : 'Zwei Seiten nebeneinander', 'split', 'Strg+Umschalt+S'),
       el('hr'),
       item('spark', 'Claude', 'claude', 'Strg+E'),
       item('max', 'Vollbild', 'fullscreen', 'F11'),
@@ -182,6 +183,7 @@ window.transit = {
     box.replaceChildren(
       ...item('reload', 'Neu laden', 'reload', t.web),
       ...item('copy', 'Duplizieren', 'duplicate'),
+      ...(t.beside ? item('split', 'Wieder einzeln zeigen', 'unsplit') : item('split', t.on ? 'Zweite Seite daneben öffnen' : 'Neben der offenen Seite zeigen', 'split')),
       ...item('window', 'In neues Fenster', 'window', t.others),
       ...t.windows.flatMap(([no, title]) => item('out', `Zu „${title.slice(0, 22)}${title.length > 22 ? '…' : ''}“`, `to:${no}`)),
       ...item(t.muted ? 'sound' : 'silent', t.muted ? 'Ton an' : 'Stummschalten', 'mute', t.web),

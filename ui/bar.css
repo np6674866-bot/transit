@@ -72,6 +72,8 @@ body.marks { grid-template-rows: 38px 46px 32px; height: 116px; }
 .tab.drag { z-index: 2; transition: none; opacity: .92; }
 body.private #field { border-color: #6b57a0; }
 .tab.asleep { opacity: .55; }
+/* Zwei Tabs, deren Seiten nebeneinander stehen. */
+.tab.left, .tab.right { box-shadow: inset 0 -2px var(--focus); }
 #star.on svg { fill: var(--chalk); color: var(--chalk); }
 #field {
   display: flex; align-items: center; height: 34px; border-radius: 9px; background: var(--field);

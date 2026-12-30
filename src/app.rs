@@ -1,5 +1,6 @@
 //! Fenster, Tabs und die Reaktion auf alles, was darin passiert.
 
+mod split;
 mod webapps;
 mod windows;
 
@@ -242,6 +243,13 @@ struct Win {
     /// Die sichtbare Seite wurde gebeten, Speicher abzugeben.
     trimmed: bool,
     page_fullscreen: bool,
+    /// Zwei Tabs, die nebeneinander stehen, und die Fläche, die sie sich teilen.
+    split: Option<split::Split>,
+    split_area: (f64, f64, f64, f64),
+    dragging_split: bool,
+    /// Mauszeiger über dem Fenster selbst, nicht über einer Seite; und ob er den Spalt anzeigt.
+    mouse: (f64, f64),
+    gap_cursor: bool,
     notice: Option<Notice>,
     pushed: Instant,
     dirty: bool,
@@ -394,7 +402,7 @@ impl App {
                     next = next.min(at + after);
                 }
             }
-            if win.tabs.iter().any(|t| t.view.is_some() && t.id != win.active) || (win.unfocused.is_some() && !win.trimmed) {
+            if win.tabs.iter().any(|t| t.view.is_some() && !win.shows(t.id)) || (win.unfocused.is_some() && !win.trimmed) {
                 next = next.min(self.slept + SLEEP_CHECK);
             }
         }
@@ -449,8 +457,8 @@ impl App {
     fn rest(&mut self) {
         let downloads = &self.profile.downloads;
         for win in std::iter::once(&mut self.win).chain(&mut self.others) {
-            let active = win.active;
-            for tab in win.tabs.iter_mut().filter(|t| t.id != active && !t.suspended) {
+            let (active, partner) = (win.active, win.partner());
+            for tab in win.tabs.iter_mut().filter(|t| t.id != active && Some(t.id) != partner && !t.suspended) {
                 let Some(view) = &tab.view else { continue };
                 let busy = tab.playing || tab.mini || (tab.loading && !tab.painted) || downloads.busy(tab.id);
                 if !busy && tab.used.elapsed() > Duration::from_secs(60) {
@@ -505,7 +513,8 @@ impl App {
     /// Entlädt bis zu `count` Hintergrund-Tabs, die mindestens `age` unbenutzt sind, die ältesten zuerst.
     fn unload(&mut self, age: Duration, count: usize) -> usize {
         let mut ready = Vec::new();
-        for tab in self.win.tabs.iter_mut().filter(|t| t.id != self.win.active) {
+        let partner = self.win.partner();
+        for tab in self.win.tabs.iter_mut().filter(|t| t.id != self.win.active && Some(t.id) != partner) {
             let Some(view) = &tab.view else { continue };
             // Manche Seiten laden nie zu Ende; das darf sie nicht ewig wach halten.
             let loading = tab.loading && tab.since.elapsed() < Duration::from_secs(60);
@@ -537,7 +546,8 @@ impl App {
     }
 
     fn visible_views(&self) -> impl Iterator<Item = &WebView> {
-        [self.view(), self.win.side.as_ref().and_then(|t| t.view.as_ref())].into_iter().flatten()
+        let side = self.win.side.as_ref().and_then(|t| t.view.as_ref());
+        [self.view(), self.partner_view(), side].into_iter().flatten()
     }
 
     pub fn window_focus(&mut self, on: bool) {
@@ -653,9 +663,12 @@ impl App {
         self.win.warm = None;
         self.win.wish = None;
         self.rested = false;
+        let partner = self.win.partner();
         let old = std::mem::replace(&mut self.win.active, id);
-        if old != id {
-            self.retire(old);
+        for left in [Some(old), partner].into_iter().flatten() {
+            if !self.win.shows(left) {
+                self.retire(left);
+            }
         }
         self.reveal(id);
         let address = self.active_tab().shared.url();
@@ -670,6 +683,7 @@ impl App {
             return;
         }
         self.wake(id);
+        self.reveal_partner();
         self.layout();
         if let Some(tab) = self.tab(id) {
             tab.suspended = false;
@@ -684,12 +698,12 @@ impl App {
     /// Blendet einen verlassenen Tab aus.
     fn retire(&mut self, id: u32) {
         protocol!("retire {id}");
-        if id != self.win.active
+        if !self.win.shows(id)
             && let Some(tab) = self.tab(id)
         {
             tab.used = Instant::now();
         }
-        if id != self.win.active
+        if !self.win.shows(id)
             && let Some(view) = self.tab(id).and_then(|t| t.view.as_ref())
         {
             let _ = view.set_visible(false);
@@ -815,6 +829,13 @@ impl App {
             platform::set_muted(&platform::raw(view), false);
         }
         self.win.active = tab.id;
+        if let Some(split) = &mut self.win.split {
+            for side in [&mut split.left, &mut split.right] {
+                if *side == id {
+                    *side = tab.id;
+                }
+            }
+        }
         self.profile.visit(&tab.shared.url(), if tab.loaded { &tab.title } else { "" });
         let new = tab.id;
         let old = std::mem::replace(&mut self.win.tabs[index], tab);
@@ -1003,6 +1024,7 @@ impl App {
             return self.close_side();
         }
         let Some(i) = self.index(id) else { return };
+        let partner = self.leave_split(id);
         let tab = self.win.tabs.remove(i);
         let url = tab.address();
         if url.starts_with("http") && !tab.private && !pages::is_internal(&url) {
@@ -1029,7 +1051,9 @@ impl App {
             return;
         }
         if self.win.active == id {
-            self.select(self.win.tabs[i.min(self.win.tabs.len() - 1)].id);
+            self.select(partner.unwrap_or(self.win.tabs[i.min(self.win.tabs.len() - 1)].id));
+        } else if partner.is_some() {
+            self.layout();
         }
         self.win.dirty = true;
         self.save_session();
@@ -1110,11 +1134,7 @@ impl App {
             Some(_) if !self.win.page_fullscreen => PANEL_WIDTH.min(width * 0.5),
             _ => 0.0,
         };
-        let page = rect(side, top + bar, width - panel, height);
-        self.win.page_bounds = page;
-        if let Some(view) = self.view() {
-            let _ = view.set_bounds(page);
-        }
+        self.win.page_bounds = self.place_pages((side, top + bar, width - panel, height));
         if let Some(view) = self.win.side.as_ref().and_then(|t| t.view.as_ref()) {
             let _ = view.set_visible(panel > 0.0);
             // Ein Punkt Abstand wirkt als Trennlinie.
@@ -1228,8 +1248,9 @@ impl App {
                 if !matches!(pane, Pane::Popup(_)) {
                     self.win.focus = pane;
                 }
-                if matches!(pane, Pane::Tab(_)) {
+                if let Pane::Tab(id) = pane {
                     self.hide_popup();
+                    self.focus_shown(id);
                 }
             }
             Ev::Title(id, title) => {
@@ -1367,6 +1388,7 @@ impl App {
                 self.open_tab(url, Some(opener), background);
             }
             Ev::PageFullscreen(id, on) => {
+                self.focus_shown(id);
                 if id == self.win.active && on != self.win.page_fullscreen {
                     self.set_page_fullscreen(on);
                 }
@@ -1556,6 +1578,7 @@ impl App {
                 self.set("bookmark_bar", &json!(on));
             }
             Shortcut::Mini => self.mini_player(),
+            Shortcut::Split => self.toggle_split(),
             Shortcut::Home => {
                 let home = self.win.app.as_ref().map_or_else(|| pages::url("home"), |a| a.url.clone());
                 self.navigate(self.win.active, home);
@@ -2255,6 +2278,7 @@ impl App {
                     Some("claude") => self.toggle_side(),
                     Some("private") => self.shortcut(Shortcut::PrivateTab),
                     Some("find") => self.find_tab(),
+                    Some("split") => self.toggle_split(),
                     Some("print") => {
                         let _ = self.view().map(WebView::print);
                     }
@@ -2555,7 +2579,7 @@ impl App {
         let script = match kind {
             "menu" => match &self.win.app {
                 Some(app) => format!("transit.appMenu({})", json!(app.name)),
-                None => format!("transit.menu({},{})", json!(self.memory()), self.can_be_app()),
+                None => format!("transit.menu({},{},{})", json!(self.memory()), self.can_be_app(), self.win.partner().is_some()),
             },
             "app" => "transit.app(null)".into(),
             "downloads" => {
@@ -2594,6 +2618,7 @@ impl App {
         let data = json!({
             "id": id, "muted": tab.muted, "web": tab.address().starts_with("http") && !pages::is_internal(&tab.address()),
             "windows": self.other_windows(),
+            "beside": self.win.partner().is_some_and(|p| p == id || self.win.active == id), "on": self.win.active == id,
             "others": self.win.tabs.len() > 1, "right": index + 1 < self.win.tabs.len(),
         });
         self.request_popup("tab", left, 250.0, &format!("transit.tab({data})"));
@@ -2618,6 +2643,11 @@ impl App {
                     platform::set_muted(&platform::raw(view), tab.muted);
                 }
                 self.win.dirty = true;
+            }
+            "split" => self.split_with(Some(id)),
+            "unsplit" => {
+                self.end_split();
+                self.save_session();
             }
             "close" => self.close_tab(id),
             "window" if self.win.tabs.len() > 1 => self.tear_tab(id),
@@ -2810,7 +2840,8 @@ impl App {
                 .tabs
                 .iter()
                 .map(|t| json!({ "id": t.id, "title": t.title, "icon": t.icon, "loading": t.loading && !t.painted, "asleep": t.view.is_none(), "was": t.was,
-                    "private": t.private, "muted": t.muted, "playing": t.playing }))
+                    "private": t.private, "muted": t.muted, "playing": t.playing,
+                    "beside": self.win.split.map(|s| if s.left == t.id { "left" } else if s.right == t.id { "right" } else { "" }) }))
                 .collect();
             let state = json!({
                 "tabs": tabs,
@@ -2894,7 +2925,10 @@ impl App {
                 old if app.win.window.fullscreen().is_some() => old,
                 _ => Some((size.width, size.height, maximized)),
             };
+            let place = |id: u32| kept.iter().position(|k| k.0 == id);
+            let split = app.win.split.and_then(|s| Some((place(s.left)?, place(s.right)?, s.at)));
             saved.push(profile::SavedWindow {
+                split,
                 active: kept.iter().position(|(id, _)| *id == app.win.active).unwrap_or(0),
                 tabs: kept.into_iter().map(|(_, url)| url).collect(),
                 window,
@@ -2907,7 +2941,7 @@ impl App {
         let session = &mut self.profile.session;
         session.window = main.window;
         if self.profile.settings.restore_session {
-            (session.tabs, session.active) = (main.tabs, main.active);
+            (session.tabs, session.active, session.split) = (main.tabs, main.active, main.split);
             session.more = saved.into_iter().filter(|w| !w.tabs.is_empty()).collect();
         } else {
             session.tabs.clear();

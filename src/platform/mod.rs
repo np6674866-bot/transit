@@ -20,6 +20,8 @@ pub enum Shortcut {
     NewTab,
     CloseTab,
     Reopen,
+    /// Zwei Seiten nebeneinander an oder aus.
+    Split,
     NextTab,
     PrevTab,
     Tab(usize),
@@ -69,6 +71,7 @@ impl Shortcut {
                 (key::PAGE_UP, _) => Self::PrevTab,
                 (key::COMMA, _) => Self::Settings,
                 (_, Some('T')) if shift => Self::Reopen,
+                (_, Some('S')) if shift => Self::Split,
                 (_, Some('N')) if shift => Self::PrivateTab,
                 (_, Some('N')) => Self::NewWindow,
                 (_, Some('A')) if shift => Self::FindTab,

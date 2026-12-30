@@ -229,6 +229,8 @@ pub struct Session {
     pub active: usize,
     /// Breite, Höhe, maximiert.
     pub window: Option<(f64, f64, bool)>,
+    /// Tabs nebeneinander: Stelle des linken und des rechten, Anteil des linken an der Breite.
+    pub split: Option<(usize, usize, f64)>,
     /// Weitere Fenster neben dem ersten.
     pub more: Vec<SavedWindow>,
 }
@@ -240,6 +242,7 @@ pub struct SavedWindow {
     pub tabs: Vec<String>,
     pub active: usize,
     pub window: Option<(f64, f64, bool)>,
+    pub split: Option<(usize, usize, f64)>,
 }
 
 /// Schreibt Dateien nacheinander in einem eigenen Thread. Virenscanner machen jeden
