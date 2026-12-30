@@ -4,6 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       ansicht: { description: handy oder pc, required: false, default: handy }
+      skript: { description: pruefen (echte Kanäle) oder nachstellen (untergeschobene Werbung), required: false, default: nachstellen }
       kanaele: { description: Kanäle durch Komma (leer = die größten), required: false }
 permissions:
   contents: read
@@ -14,5 +15,5 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: npm install --no-save --prefix tests/twitch playwright-core
-      - run: xvfb-run -a -s "-screen 0 1600x1000x24" node tests/twitch/pruefen.mjs "$KANAELE"
-        env: { KANAELE: '${{ inputs.kanaele }}', ANSICHT: '${{ inputs.ansicht }}' }
+      - run: xvfb-run -a -s "-screen 0 1600x1000x24" node "tests/twitch/$SKRIPT.mjs" "$KANAELE"
+        env: { KANAELE: '${{ inputs.kanaele }}', ANSICHT: '${{ inputs.ansicht }}', SKRIPT: '${{ inputs.skript }}' }
