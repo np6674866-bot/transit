@@ -1,5 +1,5 @@
 'use strict';
-const STANDARD = { shield: true, twitch: true, tracking: true, cookies: false, https: true, clean_links: true, history: true, updates: true, background_audio: true, search_engine: 'duckduckgo', background: 'halfdome' };
+const STANDARD = { shield: true, twitch: true, tracking: true, cookies: false, https: true, clean_links: true, history: true, updates: true, background_audio: true, dark: false, translate: true, search_engine: 'duckduckgo', background: 'halfdome' };
 const KEYS = Object.keys(STANDARD).filter(k => k !== 'background');
 const node = id => document.getElementById(id);
 for (const key of KEYS) node(key).onchange = e => send('set', { key, value: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
@@ -21,6 +21,7 @@ for (const [name, [label]] of Object.entries(PHOTOS)) scene(name, label, 'photos
 })();
 node('default').onclick = () => send('default_browser');
 node('update').onclick = () => send('update');
+node('forget').onclick = () => send('translate_forget');
 node('reload').onclick = () => send('lists');
 node('clear').onclick = e => {
   const b = e.target;
@@ -39,6 +40,8 @@ window.transit = {
     node('news').textContent = `Version ${d.version}${d.news ? ' · ' + d.news : ''}`;
     node('update').textContent = d.ready ? 'Installieren' : 'Suchen';
     node('lists').textContent = d.lists;
+    node('languages').textContent = d.languages ? `Belegen ${d.languages} MB. Ohne sie lädt Transit eine Sprache beim nächsten Mal neu.` : 'Noch keine geladen';
+    node('forget').disabled = !d.languages;
     node('exceptions').replaceChildren(...(d.exceptions.length ? d.exceptions.map(site => el('li', {}, site,
       el('button', { ariaLabel: `${site} entfernen`, onclick: () => send('exception_remove', { site }) }, icon('close')))) : [el('li', { className: 'none', textContent: 'Keine' })]));
     node('about').textContent = `Transit ${d.version} für Android · Freie Software unter GPL-3.0`;

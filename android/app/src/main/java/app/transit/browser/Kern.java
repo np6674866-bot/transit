@@ -19,6 +19,17 @@ final class Kern {
     static native String hello(String url);
     static native String names(String url, String nachricht);
 
+    static native String language(String angabe, String probe);
+    static native String languages();
+    static native String pairs(String sprache);
+    static native boolean speaks(String ordner, String sprache);
+    static native String learn(String ordner, String sprache);
+    static native int learned();
+    static native int stored(String ordner);
+    static native void forget(String ordner);
+    static native String translator();
+    static native String handle();
+
     /** Beim allerersten Start braucht der Blocker ein paar Sekunden; solange warten Anfragen. */
     static boolean await(long millis) {
         long bis = System.nanoTime() + millis * 1_000_000;

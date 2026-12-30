@@ -11,10 +11,15 @@ mod lists;
 mod rules;
 #[path = "../../../src/shield.rs"]
 mod shield;
+#[path = "../../../src/translate.rs"]
+mod translate;
 
 use std::{
     collections::{HashSet, VecDeque},
-    sync::{Arc, Mutex, OnceLock},
+    sync::{
+        Arc, Mutex, OnceLock,
+        atomic::{AtomicI32, Ordering},
+    },
 };
 
 use jni::{
@@ -43,7 +48,7 @@ fn config(text: &str) -> Config {
         https: on("https", true),
         clean_links: on("clean_links", true),
         preload: false,
-        translate: false,
+        translate: on("translate", true),
     }
 }
 
@@ -121,6 +126,75 @@ fn names(s: &Shield, url: &str, message: &str) -> String {
 
 fn read(env: &mut JNIEnv, text: &JString) -> String {
     if text.is_null() { String::new() } else { env.get_string(text).map(Into::into).unwrap_or_default() }
+}
+
+// --- Übersetzen ---------------------------------------------------------------------------
+
+/// Wie weit das Sprachpaket geladen ist, in Prozent.
+static LOADED: AtomicI32 = AtomicI32::new(0);
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_transit_browser_Kern_language(mut env: JNIEnv, _: JClass, declared: JString, sample: JString) -> jstring {
+    let (declared, sample) = (read(&mut env, &declared), read(&mut env, &sample));
+    give(&env, translate::detect(&declared, &sample).map(Into::into))
+}
+
+/// Alle Sprachen als JSON: `[["en", "Englisch"], …]`.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_transit_browser_Kern_languages(env: JNIEnv, _: JClass) -> jstring {
+    give(&env, Some(json!(translate::languages().collect::<Vec<_>>()).to_string()))
+}
+
+/// Nötige Sprachmodelle als JSON, in der Reihenfolge ihrer Anwendung.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_transit_browser_Kern_pairs(mut env: JNIEnv, _: JClass, from: JString) -> jstring {
+    let from = read(&mut env, &from);
+    give(&env, Some(json!(translate::pairs(&from)).to_string()))
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_transit_browser_Kern_speaks(mut env: JNIEnv, _: JClass, dir: JString, from: JString) -> jboolean {
+    let (dir, from) = (read(&mut env, &dir), read(&mut env, &from));
+    translate::is_ready(dir.as_ref(), &from).into()
+}
+
+/// Lädt ein Sprachpaket. Läuft lange und gehört in einen eigenen Thread. Gibt einen Fehler zurück.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_transit_browser_Kern_learn(mut env: JNIEnv, _: JClass, dir: JString, from: JString) -> jstring {
+    let (dir, from) = (read(&mut env, &dir), read(&mut env, &from));
+    LOADED.store(0, Ordering::Relaxed);
+    let show = |part: f64| LOADED.store((part * 100.0) as i32, Ordering::Relaxed);
+    give(&env, translate::download(dir.as_ref(), &from, &show).err())
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_transit_browser_Kern_learned(_: JNIEnv, _: JClass) -> i32 {
+    LOADED.load(Ordering::Relaxed)
+}
+
+/// Platz, den die Sprachpakete belegen, in MB.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_transit_browser_Kern_stored(mut env: JNIEnv, _: JClass, dir: JString) -> i32 {
+    let dir = read(&mut env, &dir);
+    translate::stored(dir.as_ref()) as i32
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_transit_browser_Kern_forget(mut env: JNIEnv, _: JClass, dir: JString) {
+    let dir = read(&mut env, &dir);
+    translate::forget(dir.as_ref());
+}
+
+/// Skript, das eine Seite übersetzt.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_transit_browser_Kern_translator(env: JNIEnv, _: JClass) -> jstring {
+    give(&env, SHIELD.get().map(|s| s.translate_script()))
+}
+
+/// Zugang zu diesem Skript, sobald es in einer Seite steckt.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_transit_browser_Kern_handle(env: JNIEnv, _: JClass) -> jstring {
+    give(&env, SHIELD.get().map(|s| s.translate_handle()))
 }
 
 /// Leere Texte werden zu `null`.

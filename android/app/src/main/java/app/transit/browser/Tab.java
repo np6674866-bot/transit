@@ -31,6 +31,10 @@ final class Tab {
     /** Verlauf und Stelle der Seite, solange die Ansicht entladen ist. */
     Bundle saved;
     boolean desktop;
+    /** Erkannte Fremdsprache; und die, aus der die Seite gerade übersetzt wird. */
+    String lang, translated;
+    /** Website und Sprache, für die das Übersetzen angestellt wurde: gilt für Folgeseiten. */
+    String keepSite, keepLang;
     boolean loading;
     int progress;
     /** Seite, der Anfragen zugerechnet werden; der Blocker liest sie aus anderen Threads. */

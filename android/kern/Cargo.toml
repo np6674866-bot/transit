@@ -21,6 +21,7 @@ sha2 = "0.10"
 # Android hat keine Systembibliothek für TLS, die sich von hier aus nutzen lässt.
 ureq = { version = "3", default-features = false, features = ["rustls", "gzip"] }
 url = "2"
+whatlang = "0.18"
 
 [profile.release]
 opt-level = 3

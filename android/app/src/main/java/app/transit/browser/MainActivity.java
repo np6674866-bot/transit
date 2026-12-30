@@ -56,6 +56,8 @@ import android.webkit.JavascriptInterface;
 import android.webkit.MimeTypeMap;
 import android.webkit.PermissionRequest;
 import android.webkit.RenderProcessGoneDetail;
+import android.webkit.ServiceWorkerClient;
+import android.webkit.ServiceWorkerController;
 import android.webkit.SslErrorHandler;
 import android.webkit.URLUtil;
 import android.webkit.ValueCallback;
@@ -118,7 +120,7 @@ public class MainActivity extends Activity {
     private LinearLayout body, bar, hintBox, findBar;
     private EditText address;
     private TextView count, blockedCount;
-    private ImageView shield;
+    private ImageView shield, translate, spinner;
     private ProgressBar progress;
     private Overview tabSheet;
     private View custom;
@@ -140,7 +142,8 @@ public class MainActivity extends Activity {
         store = Store.get(this);
         if ((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) WebView.setWebContentsDebuggingEnabled(true);
         Kern.start(new java.io.File(getFilesDir(), "listen").getPath(), store.settings.toString());
-        if (Build.VERSION.SDK_INT >= 26) WebView.startSafeBrowsing(this, null);
+        WebView.startSafeBrowsing(this, null);
+        guardWorkers(ServiceWorkerController.getInstance());
         build();
         if (isApp()) {
             Tab tab = new Tab(String.valueOf(getIntent().getData()), false);
@@ -291,6 +294,13 @@ public class MainActivity extends Activity {
         // Verschwindet eine Seite, fällt der Fokus hierher und nicht in die Adressleiste.
         pageArea.setFocusableInTouchMode(true);
         pageArea.setDefaultFocusHighlightEnabled(false);
+        spinner = new ImageView(this);
+        spinner.setImageResource(R.drawable.z_reload);
+        spinner.setScaleType(ImageView.ScaleType.CENTER);
+        spinner.setBackground(round(RAISED, 21));
+        spinner.setElevation(dp(6));
+        spinner.setVisibility(View.GONE);
+        pageArea.addView(spinner, new FrameLayout.LayoutParams(dp(42), dp(42), Gravity.TOP | Gravity.CENTER_HORIZONTAL));
         body.addView(pageArea, new LinearLayout.LayoutParams(-1, 0, 1));
 
         hintBox = new LinearLayout(this);
@@ -346,6 +356,10 @@ public class MainActivity extends Activity {
             @Override public void afterTextChanged(Editable s) { if (typing) hints(s.toString()); }
         });
         field.addView(address, new LinearLayout.LayoutParams(0, dp(44), 1));
+        translate = button(R.drawable.z_translate, "Übersetzen", v -> { if (active.translated != null) stopTranslation(active); else translateFrom(active, active.lang); });
+        translate.setOnLongClickListener(v -> { translateSheet(); return true; });
+        translate.setVisibility(View.GONE);
+        field.addView(translate, new LinearLayout.LayoutParams(dp(42), dp(42)));
         bar.addView(button(R.drawable.z_home, "Startseite", v -> load(active, Pages.url("home"))), new LinearLayout.LayoutParams(dp(44), dp(44)));
         bar.addView(field, new LinearLayout.LayoutParams(0, dp(44), 1));
 
@@ -392,6 +406,7 @@ public class MainActivity extends Activity {
     private void focusAddress(boolean on) {
         typing = on;
         if (on) {
+            translate.setVisibility(View.GONE);
             String url = active == null ? "" : active.address();
             address.setText(Pages.internal(url) ? "" : url);
             address.selectAll();
@@ -447,6 +462,10 @@ public class MainActivity extends Activity {
         blockedCount.setText(blocked > 999 ? "999+" : String.valueOf(blocked));
         progress.setVisibility(active.loading ? View.VISIBLE : View.INVISIBLE);
         progress.setProgress(active.progress);
+        translate.setVisibility(!typing && (active.lang != null || active.translated != null) ? View.VISIBLE : View.GONE);
+        translate.setColorFilter(active.translated != null ? 0xff93a4ff : TEXT);
+        translate.setContentDescription(active.translated != null ? "Original zeigen" : "Übersetzen");
+        translate.setAlpha(active.translated != null && learning != null ? .45f : 1f);
         protect();
     }
 
@@ -476,7 +495,8 @@ public class MainActivity extends Activity {
         }
         active = tab;
         if (tab.view == null) wake(tab);
-        if (tab.view.getParent() == null) pageArea.addView(tab.view, new FrameLayout.LayoutParams(-1, -1));
+        if (tab.view.getParent() == null) pageArea.addView(tab.view, 0, new FrameLayout.LayoutParams(-1, -1));
+        settle();
         tab.view.onResume();
         tab.view.requestFocus();
         typing = false;
@@ -547,6 +567,187 @@ public class MainActivity extends Activity {
         }, 500);
     }
 
+    // --- Herunterziehen zum Neuladen ----------------------------------------------------------------------
+
+    /** So weit muss der Finger ziehen, damit beim Loslassen neu geladen wird. */
+    private float enough() { return dp(150); }
+
+    private void pull(Tab tab, float distance) {
+        if (tab != active || Pages.internal(tab.address()) || custom != null) return;
+        float part = Math.min(1.25f, distance / enough());
+        boolean ready = part >= 1;
+        if (ready && spinner.getTag() == null) spinner.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
+        spinner.setTag(ready ? "bereit" : null);
+        spinner.animate().cancel();
+        spinner.setVisibility(View.VISIBLE);
+        spinner.setAlpha(Math.min(1, part * 1.4f));
+        spinner.setTranslationY(-dp(42) + part * dp(84));
+        spinner.setRotation(part * 300);
+        spinner.setColorFilter(ready ? 0xff93a4ff : TEXT);
+    }
+
+    private void release(Tab tab, float distance) {
+        if (tab != active || spinner.getVisibility() != View.VISIBLE) return;
+        if (distance < enough() || Pages.internal(tab.address())) {
+            spinner.animate().translationY(-dp(42)).alpha(0).setDuration(160).withEndAction(this::settle);
+            return;
+        }
+        load(tab, tab.address());
+        spinner.animate().translationY(dp(20)).rotationBy(1080).setDuration(1500).withEndAction(this::settle);
+    }
+
+    private void settle() {
+        spinner.animate().cancel();
+        spinner.setVisibility(View.GONE);
+        spinner.setTag(null);
+    }
+
+    // --- Übersetzen -----------------------------------------------------------------------------------------
+
+    /** Sprache, deren Paket gerade geladen wird. */
+    private String learning;
+
+    private String languageName(String code) {
+        try {
+            JSONArray all = new JSONArray(Kern.languages());
+            for (int i = 0; i < all.length(); i++) if (all.getJSONArray(i).getString(0).equals(code)) return all.getJSONArray(i).getString(1);
+        } catch (JSONException ignored) { }
+        return code;
+    }
+
+    private static String site(String url) {
+        String host = Uri.parse(url).getHost();
+        return host == null ? "" : host.replaceFirst("^(www|m)\\.", "");
+    }
+
+    /** Eine Seite hat eine Textprobe geschickt; sie bleibt auf dem Handy. */
+    private void heardLanguage(Tab tab, JSONObject m) {
+        String page = tab.page;
+        new Thread(() -> {
+            String found = Kern.language(m.optString("lang"), m.optString("sample"));
+            main.post(() -> {
+                if (isDestroyed() || !page.equals(tab.page) || tab.translated != null || (found == null && tab.lang != null)) return;
+                tab.lang = found;
+                if (tab == active) refresh();
+                if (found == null) return;
+                // Wer auf einer Website übersetzt, will das auch auf der nächsten Seite dort.
+                boolean goesOn = found.equals(tab.keepLang) && site(page).equals(tab.keepSite);
+                if ((goesOn || always().contains(found)) && Kern.speaks(getFilesDir().getPath(), found)) startTranslation(tab, found);
+            });
+        }).start();
+    }
+
+    private List<String> always() { return Store.strings(store.settings.optJSONArray("always_translate")); }
+
+    /** Übersetzt; fehlt das Sprachpaket noch, wird erst gefragt, denn es kostet Datenvolumen. */
+    private void translateFrom(Tab tab, String lang) {
+        if (lang == null) { translateSheet(); return; }
+        if (!Translator.works()) { toast("Dafür ist „Android System WebView“ zu alt"); return; }
+        if (Kern.speaks(getFilesDir().getPath(), lang)) { startTranslation(tab, lang); return; }
+        if (learning != null) { toast("Es wird schon ein Sprachpaket geladen"); return; }
+        new AlertDialog.Builder(this).setTitle("Sprachpaket " + languageName(lang)).setMessage("Transit übersetzt auf deinem Handy, der Text wird nicht verschickt. Dafür lädt es einmalig ein Sprachpaket mit 25 bis 80 MB.")
+            .setNegativeButton("Abbrechen", null).setPositiveButton("Laden", (d, w) -> learn(tab, lang)).show();
+    }
+
+    private void learn(Tab tab, String lang) {
+        learning = lang;
+        tab.translated = lang;
+        refresh();
+        toast("Sprachpaket wird geladen …");
+        Runnable show = new Runnable() {
+            @Override public void run() {
+                if (learning == null || isDestroyed()) return;
+                toast("Sprachpaket: " + Kern.learned() + " %");
+                main.postDelayed(this, 4000);
+            }
+        };
+        main.postDelayed(show, 4000);
+        String dir = getFilesDir().getPath(), page = tab.page;
+        new Thread(() -> {
+            String error = Kern.learn(dir, lang);
+            main.post(() -> {
+                learning = null;
+                if (isDestroyed()) return;
+                boolean same = page.equals(tab.page) && lang.equals(tab.translated);
+                if (same) tab.translated = null;
+                if (error != null) toast("Das Sprachpaket konnte nicht geladen werden");
+                else if (same) startTranslation(tab, lang);
+                if (active != null) refresh();
+            });
+        }).start();
+    }
+
+    private void startTranslation(Tab tab, String lang) {
+        if (tab.view == null) return;
+        stopTranslation(tab);
+        tab.translated = lang;
+        tab.keepSite = site(tab.page);
+        tab.keepLang = lang;
+        tab.view.evaluateJavascript(Kern.translator(), null);
+        if (tab == active) refresh();
+    }
+
+    private void stopTranslation(Tab tab) {
+        String handle = Kern.handle();
+        if (tab.view != null && tab.translated != null) tab.view.evaluateJavascript(handle + "&&" + handle + ".stop()", null);
+        tab.translated = tab.keepLang = tab.keepSite = null;
+        if (tab == active) refresh();
+    }
+
+    /** Die Seite bittet um Übersetzungen für einige Absätze. */
+    private void translate(Tab tab, JSONObject m) {
+        if (tab.translated == null || learning != null) return;
+        String run = JSONObject.quote(m.optString("run")), handle = Kern.handle();
+        int seq = m.optInt("seq");
+        Translator.compute(this, Kern.pairs(tab.translated), m.optJSONArray("texts"), texts -> {
+            if (tab.view != null) tab.view.evaluateJavascript(handle + "&&" + handle + ".result(" + run + "," + seq + "," + texts + ")", null);
+        });
+    }
+
+    private void translateSheet() {
+        LinearLayout l = new LinearLayout(this);
+        l.setOrientation(LinearLayout.VERTICAL);
+        l.setPadding(0, dp(10), 0, dp(10));
+        android.app.Dialog[] open = new android.app.Dialog[1];
+        Tab tab = active;
+        String lang = tab.translated != null ? tab.translated : tab.lang;
+        if (tab.translated != null) add(l, open, R.drawable.z_back, "Original zeigen", null, () -> stopTranslation(tab));
+        else if (lang != null) add(l, open, R.drawable.z_translate, "Auf Deutsch übersetzen", "Erkannt: " + languageName(lang), () -> translateFrom(tab, lang));
+        if (lang != null) {
+            boolean on = always().contains(lang);
+            add(l, open, on ? R.drawable.z_close : R.drawable.z_star, languageName(lang) + (on ? " nicht mehr immer übersetzen" : " immer übersetzen"), null, () -> {
+                List<String> list = always();
+                if (on) list.remove(lang); else list.add(lang);
+                store.set("always_translate", new JSONArray(list));
+                if (!on && tab.translated == null) translateFrom(tab, lang);
+            });
+        }
+        add(l, open, R.drawable.z_globe, lang == null ? "Sprache der Seite wählen" : "Andere Sprache wählen", null, () -> {
+            try {
+                JSONArray all = new JSONArray(Kern.languages());
+                String[] names = new String[all.length()];
+                for (int i = 0; i < names.length; i++) names[i] = all.getJSONArray(i).getString(1);
+                new AlertDialog.Builder(this).setTitle("Die Seite ist auf").setItems(names, (d, i) -> translateFrom(tab, all.optJSONArray(i).optString(0))).show();
+            } catch (JSONException ignored) { }
+        });
+        open[0] = sheet(l);
+    }
+
+    // --- Dunkler Modus ----------------------------------------------------------------------------------------
+
+    /** Seiten mit eigenem dunklen Aussehen benutzen es ohnehin; alle anderen färbt die Engine um. */
+    private void applyDark(Tab tab, String url) {
+        boolean own = Pages.internal(url), dark = store.on("dark", false) && !own;
+        tab.view.setBackgroundColor(own || dark ? GROUND : Color.WHITE);
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) WebSettingsCompat.setAlgorithmicDarkeningAllowed(tab.view.getSettings(), dark);
+    }
+
+    private void setDark(boolean on) {
+        store.set("dark", on);
+        if (on && !WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) toast("Dafür ist „Android System WebView“ zu alt");
+        for (Tab t : tabs) if (t.view != null) applyDark(t, t.address());
+    }
+
     // --- Seiten laden ------------------------------------------------------------------------------------------
 
     private void load(Tab tab, String url) {
@@ -597,9 +798,14 @@ public class MainActivity extends Activity {
 
     @SuppressLint("SetJavaScriptEnabled")
     private WebView makeView(Tab tab) {
-        WebView view = new WebView(this);
-        view.setBackgroundColor(Pages.internal(tab.url) ? GROUND : Color.WHITE);
-        if (tab.secret && WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) WebViewCompat.setProfile(view, PRIVATE);
+        WebView view = new PageView(this, new PageView.Puller() {
+            @Override public void pull(float distance) { MainActivity.this.pull(tab, distance); }
+            @Override public void release(float distance) { MainActivity.this.release(tab, distance); }
+        });
+        if (tab.secret && WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
+            guardWorkers(ProfileStore.getInstance().getOrCreateProfile(PRIVATE).getServiceWorkerController());
+            WebViewCompat.setProfile(view, PRIVATE);
+        }
         WebSettings s = view.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
@@ -614,6 +820,7 @@ public class MainActivity extends Activity {
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
         tab.view = view;
         applyMode(tab);
+        applyDark(tab, tab.url);
         cookies(tab).setAcceptThirdPartyCookies(view, true);
 
         // Nachrichten der Seiten. Befehle nimmt `message` nur von unseren eigenen an.
@@ -657,6 +864,8 @@ public class MainActivity extends Activity {
                 String script = switch (m.optString("t")) {
                     case "hello" -> Kern.hello(tab.page);
                     case "names" -> Kern.names(tab.page, text);
+                    case "lang" -> { heardLanguage(tab, m); yield null; }
+                    case "tr" -> { translate(tab, m); yield null; }
                     default -> null;
                 };
                 if (script != null) tab.view.evaluateJavascript(script, null);
@@ -741,12 +950,13 @@ public class MainActivity extends Activity {
             case "settings" -> sendSettings(tab);
             case "set" -> {
                 String key = m.optString("key");
-                store.set(key, m.get("value"));
-                if (Set.of("shield", "twitch", "tracking", "cookies", "https", "clean_links").contains(key)) reconfigure();
+                if (key.equals("dark")) setDark(m.optBoolean("value")); else store.set(key, m.get("value"));
+                if (Set.of("shield", "twitch", "tracking", "cookies", "https", "clean_links", "translate").contains(key)) reconfigure();
                 if (key.equals("history") && !m.optBoolean("value")) store.forget(Set.of(), 0);
                 sendSettings(tab);
             }
             case "exception_remove" -> { store.except(m.optString("site"), false); reconfigure(); sendSettings(tab); }
+            case "translate_forget" -> { Translator.quit(); Kern.forget(getFilesDir().getPath()); sendSettings(tab); }
             case "default_browser" -> askDefault();
             case "lists" -> {
                 toast("Filterlisten werden geladen …");
@@ -786,7 +996,7 @@ public class MainActivity extends Activity {
             long age = System.currentTimeMillis() - store.settings.optLong("lists_at");
             String lists = store.settings.optLong("lists_at") == 0 ? "Eingebauter Stand" : age < 3_600_000 ? "Gerade aktualisiert"
                 : age < 172_800_000 ? "Vor " + age / 3_600_000 + " Stunden aktualisiert" : "Vor " + age / 86_400_000 + " Tagen aktualisiert";
-            tell(tab, "settings", new JSONObject().put("settings", store.settings).put("engines", engines).put("lists", lists)
+            tell(tab, "settings", new JSONObject().put("settings", store.settings).put("engines", engines).put("lists", lists).put("languages", Kern.stored(getFilesDir().getPath()))
                 .put("version", Updates.version(this)).put("news", updateState).put("ready", update != null)
                 .put("is_default", isDefault()).put("exceptions", new JSONArray(new ArrayList<>(store.exceptions()))));
         } catch (JSONException ignored) { }
@@ -795,6 +1005,32 @@ public class MainActivity extends Activity {
     private void reconfigure() {
         Kern.configure(store.settings.toString());
         refresh();
+    }
+
+    /** Manche Seiten laden über einen Hintergrunddienst; dessen Anfragen kommen nicht am Tab vorbei. */
+    private static void guardWorkers(ServiceWorkerController workers) {
+        workers.setServiceWorkerClient(new ServiceWorkerClient() {
+            @Override public WebResourceResponse shouldInterceptRequest(WebResourceRequest r) {
+                Map<String, String> h = r.getRequestHeaders();
+                String from = h.getOrDefault("Referer", h.getOrDefault("Origin", ""));
+                return from.isEmpty() ? null : filter(r, from);
+            }
+        });
+    }
+
+    /** Antwort des Blockers auf eine Anfrage oder null, wenn sie durchdarf. */
+    private static WebResourceResponse filter(WebResourceRequest r, String page) {
+        String scheme = r.getUrl().getScheme();
+        if (scheme == null || !scheme.startsWith("http") || !Kern.await(8000)) return null;
+        Map<String, String> h = r.getRequestHeaders();
+        byte[] answer = Kern.check(r.getUrl().toString(), page, h.getOrDefault("Referer", ""), h.getOrDefault("Accept", ""), false, r.getMethod());
+        if (answer == null) return null;
+        Map<String, String> free = Map.of("Access-Control-Allow-Origin", "*");
+        int line = 0;
+        while (line < answer.length && answer[line] != '\n') line++;
+        if (line == answer.length) return new WebResourceResponse("text/plain", "utf-8", 403, "Blocked", free, new ByteArrayInputStream(new byte[0]));
+        String mime = new String(answer, 0, line).split(";")[0];
+        return new WebResourceResponse(mime, "utf-8", 200, "OK", free, new ByteArrayInputStream(answer, line + 1, answer.length - line - 1));
     }
 
     // --- Ereignisse der Engine ----------------------------------------------------------------------------------------
@@ -806,20 +1042,10 @@ public class MainActivity extends Activity {
         @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest r) {
             Uri uri = r.getUrl();
             if ("transit.localhost".equals(uri.getHost())) return Pages.serve(MainActivity.this, uri);
-            String scheme = uri.getScheme();
-            if (r.isForMainFrame() || scheme == null || !scheme.startsWith("http")) return null;
-            if (!Kern.await(8000)) return null;
-            Map<String, String> h = r.getRequestHeaders();
-            String accept = h.getOrDefault("Accept", ""), referer = h.getOrDefault("Referer", "");
-            byte[] answer = Kern.check(uri.toString(), tab.page, referer, accept, false, r.getMethod());
-            if (answer == null) return null;
-            if (tab.blocked.incrementAndGet() % 5 == 1) main.postDelayed(() -> { if (tab == active) refresh(); }, 250);
-            Map<String, String> free = Map.of("Access-Control-Allow-Origin", "*");
-            int line = 0;
-            while (line < answer.length && answer[line] != '\n') line++;
-            if (line == answer.length) return new WebResourceResponse("text/plain", "utf-8", 403, "Blocked", free, new ByteArrayInputStream(new byte[0]));
-            String mime = new String(answer, 0, line).split(";")[0];
-            return new WebResourceResponse(mime, "utf-8", 200, "OK", free, new ByteArrayInputStream(answer, line + 1, answer.length - line - 1));
+            if (r.isForMainFrame()) return null;
+            WebResourceResponse answer = filter(r, tab.page);
+            if (answer != null && tab.blocked.incrementAndGet() % 5 == 1) main.postDelayed(() -> { if (tab == active) refresh(); }, 250);
+            return answer;
         }
 
         @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest r) {
@@ -847,7 +1073,8 @@ public class MainActivity extends Activity {
             tab.page = tab.url = url;
             tab.title = "";
             tab.icon = null;
-            view.setBackgroundColor(Pages.internal(url) ? GROUND : Color.WHITE);
+            tab.lang = tab.translated = null;
+            applyDark(tab, url);
             if (tab == active) refresh();
         }
 
@@ -1227,6 +1454,9 @@ public class MainActivity extends Activity {
         if (web) {
             add(l, open, R.drawable.z_search, "Auf der Seite suchen", null, this::find);
             add(l, open, R.drawable.z_desktop, active.desktop ? "Handy-Ansicht" : "PC-Ansicht", null, () -> { active.desktop = !active.desktop; applyMode(active); load(active, active.address()); });
+            add(l, open, R.drawable.z_translate, "Übersetzen", active.translated != null ? "Aus dem Original: " + languageName(active.translated) : null, this::translateSheet);
+            boolean dark = store.on("dark", false);
+            add(l, open, R.drawable.z_dark, dark ? "Dunkler Modus aus" : "Dunkler Modus an", null, () -> setDark(!dark));
             if (!active.secret) add(l, open, R.drawable.z_app, "Als App auf den Startbildschirm", null, this::pin);
         }
         add(l, open, R.drawable.z_gear, "Einstellungen", null, () -> openPage("einstellungen"));

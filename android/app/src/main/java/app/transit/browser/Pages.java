@@ -31,6 +31,10 @@ final class Pages {
         } catch (IOException e) { return ""; }
     }
 
+    private static WebResourceResponse data(InputStream in) {
+        return new WebResourceResponse("application/octet-stream", null, 200, "OK", Map.of("X-Content-Type-Options", "nosniff", "Cache-Control", "no-store"), in);
+    }
+
     static WebResourceResponse serve(Context context, Uri uri) {
         String path = uri.getPath() == null ? "" : uri.getPath().replaceFirst("^/", "");
         String name = path;
@@ -39,6 +43,9 @@ final class Pages {
         InputStream in;
         int status = 200;
         try {
+            // Rechenmodul und Sprachpakete des Übersetzers.
+            if (path.equals("bergamot.wasm")) return data(new java.util.zip.GZIPInputStream(context.getAssets().open("bergamot.bin")));
+            if (path.matches("sprachen/[a-z-]+/[a-z]+")) return data(new java.io.FileInputStream(new java.io.File(context.getFilesDir(), path)));
             if (name.contains("..")) throw new IOException();
             in = context.getAssets().open(name);
         } catch (IOException e) {
@@ -47,7 +54,8 @@ final class Pages {
         }
         String mime = name.endsWith(".html") ? "text/html" : name.endsWith(".js") ? "text/javascript" : name.endsWith(".css") ? "text/css"
             : name.endsWith(".webp") ? "image/webp" : "image/png";
-        String csp = "default-src 'none'; script-src " + ORIGIN + "; style-src " + ORIGIN + " 'unsafe-inline'; img-src " + ORIGIN
+        String compute = path.equals("uebersetzer") ? " 'wasm-unsafe-eval'; worker-src blob:; connect-src " + ORIGIN : "";
+        String csp = "default-src 'none'; script-src " + ORIGIN + compute + "; style-src " + ORIGIN + " 'unsafe-inline'; img-src " + ORIGIN
             + " data: blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
         return new WebResourceResponse(mime, mime.startsWith("text/") ? "utf-8" : null, status, status == 200 ? "OK" : "Not Found",
             Map.of("Content-Security-Policy", csp, "X-Content-Type-Options", "nosniff", "Cache-Control", "no-store"), in);
