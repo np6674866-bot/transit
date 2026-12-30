@@ -83,7 +83,7 @@ window.transit = {
       item('mask', 'Neuer privater Tab', 'private', 'Strg+Umschalt+N'),
       item('reload', 'Tab wieder öffnen', 'reopen', 'Strg+Umschalt+T'),
       item('search', 'Tabs durchsuchen', 'find', 'Strg+Umschalt+A'),
-      item('split', split ? 'Wieder eine Seite zeigen' : 'Zwei Seiten nebeneinander', 'split', 'Strg+Umschalt+S'),
+      item('split', split ? 'Geteilte Ansicht aus' : 'Geteilte Ansicht', 'split', 'Strg+Umschalt+S'),
       el('hr'),
       item('spark', 'Claude', 'claude', 'Strg+E'),
       item('max', 'Vollbild', 'fullscreen', 'F11'),

@@ -24,7 +24,10 @@ if ($t -notmatch 'Videotest') { $fehler += "Leiste folgt der rechten Seite nicht
 if ($t -notmatch 'lighthouse') { $fehler += "Leiste folgt der linken Seite nicht: $t" }
 
 # Am Spalt ziehen
-[Maus]::Ziehen(490, 400, 640, 400); Start-Sleep 1; Bild 'gezogen'
+$mitte = [int]($a.Breite / 2); [Maus]::Ziehen($mitte, 400, ($mitte + 150), 400); Start-Sleep 1; Bild 'gezogen'
+# Weit links von der neuen Kante liegt jetzt noch die linke Seite.
+[Maus]::Klick(($mitte + 60), 500); Start-Sleep 1; $t = (Fenster).Titel; "Nach dem Ziehen rechts der alten Mitte: $t"
+if ($t -notmatch 'lighthouse') { $fehler += 'Der Spalt ließ sich nicht verschieben' }
 
 # Mausrad über den Tabs darf nichts umschalten.
 [Windows.Forms.Cursor]::Position = New-Object Drawing.Point 150, 24; Start-Sleep -Milliseconds 300

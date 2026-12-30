@@ -30,8 +30,9 @@ laden und öffnen; Android fragt einmal, ob der Browser oder Dateimanager Apps i
 Android 8. Es gibt Tabs, private Tabs, Werbeblocker (auch für YouTube), Lesezeichen, Verlauf,
 PC-Ansicht, Websites als Apps auf dem Startbildschirm und den Mini-Player: Video in den Vollbildmodus
 schalten und Transit verlassen. Videos und Musik laufen hinter anderen Apps und bei ausgeschaltetem
-Bildschirm weiter, mit Steuerung in der Benachrichtigung. Updates meldet die App selbst. Übersetzen und die Claude-Leiste gibt
-es nur unter Windows.
+Bildschirm weiter, mit Steuerung in der Benachrichtigung. Updates meldet die App selbst.
+Herunterziehen lädt eine Seite neu, ein dunkler Modus färbt helle Webseiten um, und übersetzt wird
+wie unter Windows auf dem Gerät. Die Claude-Leiste gibt es nur unter Windows.
 
 ## Bedienung
 
@@ -42,6 +43,7 @@ es nur unter Windows.
 | Strg+Umschalt+T | Geschlossenen Tab wieder öffnen |
 | Strg+Umschalt+N | Neuer privater Tab |
 | Strg+Umschalt+A | Offene Tabs durchsuchen |
+| Strg+Umschalt+S | Geteilte Ansicht: zwei Seiten nebeneinander |
 | Strg+Tab, Strg+1…9 | Tab wechseln |
 | Strg+L, F6 | Adressleiste |
 | Alt+← / Alt+→ | Zurück / vor |
@@ -61,7 +63,8 @@ suchst du direkt auf einer Seite: `yt` YouTube, `tw` Twitch, `wiki` Wikipedia, `
 `ama` Amazon, `gh` GitHub, `steam` Steam, zum Beispiel `yt lofi`.
 
 Tabs lassen sich mit der Maus verschieben; Rechtsklick auf einen Tab zeigt weitere Befehle.
-Rechtsklick auf eine Kachel der Startseite bearbeitet oder entfernt sie. Das Schild in der
+„Neben der offenen Seite zeigen“ teilt das
+Fenster zwischen zwei Tabs, am Spalt dazwischen lässt sich ziehen. Rechtsklick auf eine Kachel der Startseite bearbeitet oder entfernt sie. Das Schild in der
 Adressleiste schaltet den Blocker für eine Seite ab.
 
 ## Claude
