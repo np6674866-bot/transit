@@ -12,7 +12,6 @@ def los(h):
 
     h.pruefe('Zähler zählt', geladen() == 1, str(geladen()))
     n = geladen(); t = threading.Thread(target=ziehe, args=(.55, .85, 2600)); t.start(); time.sleep(1.4); h.bild('ziehen'); t.join(); time.sleep(4)
-    print('\n'.join(l[-160:] for l in h.adb('logcat', '-d', '-s', 'Transit').splitlines()[-25:]))
     # .55 liegt in der langen Fläche unter Karte und Liste
     h.pruefe('Herunterziehen lädt neu', geladen() == n + 1, f'{n} -> {geladen()}')
     s = Seite('ziehen.html'); n = geladen(); ziehe(.55, .60); time.sleep(3)

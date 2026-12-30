@@ -30,7 +30,6 @@ final class PageView extends WebView {
      */
     @Override protected void onOverScrolled(int x, int y, boolean clampedX, boolean clampedY) {
         super.onOverScrolled(x, y, clampedX, clampedY);
-        android.util.Log.d("Transit", "über " + y + " " + clampedY + " " + touching + " " + getScrollY() + " " + down + " " + now + " " + from);
         if (clampedY && touching && from < 0 && getScrollY() == 0 && now > down) from = now;
     }
 
