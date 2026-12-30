@@ -30,5 +30,8 @@ def los(h):
             if gestellt and time.time() - beginn > 50: s.js('window.fertig || (window.fertig = 1, simulateAds(0))')
             time.sleep(.5)
         print('\n'.join('TWITCH ' + z for z in dict.fromkeys(zeilen))); print('TWITCH nachher', s.js("JSON.stringify([...document.querySelectorAll('video')].map(v => [v.currentTime, v.paused, v.videoWidth]))"), flush=True)
+        h.tippe('Werbeblocker', 2); h.bild('schild'); x = h.baum(); import re
+        n = int((re.findall(r'Twitch-Protokoll teilen \((\d+) Zeilen', x) or ['0'])[0]); h.pruefe('Protokoll sammelt mit', n >= len(zeilen) * .7, f'{n} von {len(zeilen)} Zeilen')
+        h.tippe('Twitch-Protokoll teilen.*', 4); h.bild('teilen'); h.adb('shell', 'input', 'keyevent', 'KEYCODE_BACK'); time.sleep(1); h.adb('shell', 'input', 'keyevent', 'KEYCODE_BACK'); time.sleep(1)
         h.bild('twitch'); h.pruefe('Twitch-Skript ersetzt Werbung in der App', any('Blocking' in z and 'backup found' in z for z in zeilen))
     except Exception as e: print('TWITCH nicht prüfbar:', repr(e)[:200], flush=True)

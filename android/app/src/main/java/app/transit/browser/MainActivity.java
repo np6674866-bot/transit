@@ -1188,6 +1188,14 @@ public class MainActivity extends Activity {
 
         @Override public void onCloseWindow(WebView window) { close(tab); }
 
+        @Override public boolean onConsoleMessage(android.webkit.ConsoleMessage m) {
+            String text = m.message();
+            if (tab.secret || text == null || !text.startsWith("[AD DEBUG]")) return false;
+            if (TWITCH_LOG.size() >= 400) TWITCH_LOG.removeFirst();
+            TWITCH_LOG.add(java.time.LocalTime.now().withNano(0) + " " + text.substring(10).trim());
+            return false;
+        }
+
         /** Ohne dies legt Android ein riesiges graues Abspielzeichen über jedes Video. */
         @Override public Bitmap getDefaultVideoPoster() { return Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888); }
 
@@ -1489,6 +1497,16 @@ public class MainActivity extends Activity {
         } catch (JSONException ignored) { }
     }
 
+    /** Was das Twitch-Skript zuletzt getan hat. Bleibt im Speicher und verlässt das Handy nur, wenn man es teilt. */
+    private static final java.util.ArrayDeque<String> TWITCH_LOG = new java.util.ArrayDeque<>();
+
+    private void shareTwitchLog() {
+        String text = "Transit " + Updates.version(this) + ", Android " + Build.VERSION.RELEASE + ", "
+            + userAgent(false).replaceFirst(".*(Chrome/[\\d.]+).*", "$1") + ", Twitch-Schutz " + (store.on("twitch", true) ? "an" : "aus")
+            + ", Blocker " + (Kern.active(active.address()) ? "an" : "aus") + ", gesperrt " + active.blocked.get() + "\n" + String.join("\n", TWITCH_LOG);
+        startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null));
+    }
+
     private void shieldSheet() {
         String url = active.address(), host = Uri.parse(url).getHost();
         boolean web = host != null && !Pages.internal(url);
@@ -1500,6 +1518,17 @@ public class MainActivity extends Activity {
         boolean on = web && Kern.active(url);
         int n = active.blocked.get();
         l.addView(text(!web ? "Auf dieser Seite gibt es nichts zu blockieren." : on ? n + (n == 1 ? " Anfrage blockiert" : " Anfragen blockiert") : "Hier wird nichts blockiert.", 14, MUTED));
+        if (web && (host.equals("twitch.tv") || host.endsWith(".twitch.tv"))) {
+            android.widget.Button log = new android.widget.Button(this, null, android.R.attr.borderlessButtonStyle);
+            log.setText("Twitch-Protokoll teilen (" + TWITCH_LOG.size() + " Zeilen)");
+            log.setAllCaps(false);
+            log.setTextColor(0xff93a4ff);
+            log.setTextSize(15);
+            log.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+            log.setPadding(0, 0, 0, 0);
+            log.setOnClickListener(v -> shareTwitchLog());
+            l.addView(log);
+        }
         if (web && store.on("shield", true)) {
             CheckBox c = new CheckBox(this);
             c.setText("Auf dieser Seite blockieren");
