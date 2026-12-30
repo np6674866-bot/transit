@@ -4,13 +4,15 @@ from cdp import Seite
 
 def los(h):
     breite, hoehe = map(int, re.findall(r'(\d+)x(\d+)', h.adb('shell', 'wm', 'size'))[-1])
-    geladen = lambda: sum(1 for _, s in h.staende if s.get('wer') == 'ziehen')
+    geladen = lambda: sum(1 for _, s in h.staende if s.get('wer') == '77')
     def ziehe(von, bis, ms=700): h.adb('shell', 'input', 'swipe', str(breite // 2), str(int(hoehe * von)), str(breite // 2), str(int(hoehe * bis)), str(ms))
     h.oeffne(h.SEITE + 'ziehen.html', 6); s = Seite('ziehen.html')
     lage = lambda wo: s.js(f"(()=>{{const r=document.querySelector('{wo}').getBoundingClientRect();return (r.top+r.height/2)*devicePixelRatio}})()")
     oben = hoehe * .055       # Statusleiste
 
-    n = geladen(); t = threading.Thread(target=ziehe, args=(.55, .85, 2600)); t.start(); time.sleep(2); h.bild('ziehen'); t.join(); time.sleep(4)
+    h.pruefe('Zähler zählt', geladen() == 1, str(geladen()))
+    n = geladen(); t = threading.Thread(target=ziehe, args=(.55, .85, 2600)); t.start(); time.sleep(1.4); h.bild('ziehen'); t.join(); time.sleep(4)
+    print('\n'.join(l[-160:] for l in h.adb('logcat', '-d', '-s', 'Transit').splitlines()[-25:]))
     # .55 liegt in der langen Fläche unter Karte und Liste
     h.pruefe('Herunterziehen lädt neu', geladen() == n + 1, f'{n} -> {geladen()}')
     s = Seite('ziehen.html'); n = geladen(); ziehe(.55, .60); time.sleep(3)
