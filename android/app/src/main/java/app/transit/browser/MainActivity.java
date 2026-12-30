@@ -138,6 +138,7 @@ public class MainActivity extends Activity {
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         store = Store.get(this);
+        if ((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) WebView.setWebContentsDebuggingEnabled(true);
         Kern.start(new java.io.File(getFilesDir(), "listen").getPath(), store.settings.toString());
         if (Build.VERSION.SDK_INT >= 26) WebView.startSafeBrowsing(this, null);
         build();

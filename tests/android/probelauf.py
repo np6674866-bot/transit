@@ -201,12 +201,15 @@ def dienst(): return 'isForeground=true' in adb('shell', 'dumpsys', 'activity', 
 
 def vorne(): return any(APP in l for l in adb('shell', 'dumpsys', 'activity', 'activities').splitlines() if 'ResumedActivity' in l)
 
-def ton():
+def vorbereiten():
     print(adb('install', '-r', '-g', sys.argv[1], t=300).strip()); adb('shell', 'pm', 'clear', APP)
     print('WebView:', re.findall(r'Current WebView package.*', adb('shell', 'dumpsys', 'webviewupdate'))[:1])
     adb('shell', 'settings', 'put', 'global', 'hide_error_dialogs', '1'); adb('shell', 'settings', 'put', 'secure', 'immersive_mode_confirmations', 'confirmed')
     adb('logcat', '-c'); time.sleep(15)
     starte()
+
+def ton():
+    vorbereiten()
 
     # Tab schließen, während darin etwas läuft
     oeffne(SEITE + 'ton.html', 5); spielt('Ton spielt', 5); pid = adb('shell', 'pidof', APP).strip()
@@ -244,7 +247,10 @@ def ton():
     zustand('am Ende'); ende()
 
 try:
-    ton() if 'ton' in sys.argv[2:] else ablauf()
+    teil = (sys.argv[2:] or ['bedienung'])[0]
+    if teil == 'ton': ton()
+    elif teil == 'bedienung': ablauf()
+    else: vorbereiten(); __import__(teil).los(sys.modules[__name__]); ende()
 except Exception:
     import traceback
     traceback.print_exc(); fehler.append('Testablauf abgebrochen'); ende()

@@ -6,6 +6,9 @@ on:
       stand:
         description: Die App von diesem älteren Commit mit den heutigen Tests prüfen (leer = aktuell)
         required: false
+      teil:
+        description: Nur diesen Teil prüfen, etwa ton, bedienung oder twitch (leer = alle)
+        required: false
   workflow_call:
 permissions:
   contents: read
@@ -15,11 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { teil: bedienung, api: 34 }
-          - { teil: ton, api: 34 }
-          - { teil: ton, api: 35 }
-          - { teil: ton, api: 36 }
+        include: ${{ fromJSON(inputs.teil && format('[{{"teil":"{0}","api":36}}]', inputs.teil) || '[{"teil":"bedienung","api":34},{"teil":"ton","api":34},{"teil":"ton","api":35},{"teil":"ton","api":36}]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 50
     steps:
@@ -41,7 +40,8 @@ jobs:
       - name: Bauen
         run: |
           yes | "$ANDROID_HOME"/cmdline-tools/latest/bin/sdkmanager "platforms;android-36" "build-tools;36.0.0" > /dev/null
-          ABIS=x86_64 tools/build-android.sh
+          pip install --break-system-packages -q websocket-client
+          TRANSIT_TESTFASSUNG=1 ABIS=x86_64 tools/build-android.sh
       - run: echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules && sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm; sudo apt-get update -q && sudo apt-get install -yq imagemagick
       - uses: reactivecircus/android-emulator-runner@v2
         env: { QEMU_AUDIO_DRV: none }

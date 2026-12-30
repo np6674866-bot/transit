@@ -26,6 +26,8 @@ android {
     }
     buildTypes {
         release {
+            // Nur für Tests: lässt die Entwicklerwerkzeuge in die Seiten sehen.
+            debuggable System.getenv('TRANSIT_TESTFASSUNG') != null
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard.txt'
