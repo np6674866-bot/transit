@@ -497,6 +497,7 @@ public class MainActivity extends Activity {
         if (tab.view == null) wake(tab);
         if (tab.view.getParent() == null) pageArea.addView(tab.view, 0, new FrameLayout.LayoutParams(-1, -1));
         settle();
+        latestPage = tab.address();
         tab.view.onResume();
         tab.view.requestFocus();
         typing = false;
@@ -1007,13 +1008,16 @@ public class MainActivity extends Activity {
         refresh();
     }
 
+    private static volatile String latestPage = "";
+
     /** Manche Seiten laden über einen Hintergrunddienst; dessen Anfragen kommen nicht am Tab vorbei. */
     private static void guardWorkers(ServiceWorkerController workers) {
         workers.setServiceWorkerClient(new ServiceWorkerClient() {
             @Override public WebResourceResponse shouldInterceptRequest(WebResourceRequest r) {
                 Map<String, String> h = r.getRequestHeaders();
+                // Meist steht nicht dabei, zu welcher Seite der Dienst gehört; dann gilt die zuletzt geöffnete.
                 String from = h.getOrDefault("Referer", h.getOrDefault("Origin", ""));
-                return from.isEmpty() ? null : filter(r, from);
+                return filter(r, from.startsWith("http") ? from : latestPage);
             }
         });
     }
@@ -1070,7 +1074,7 @@ public class MainActivity extends Activity {
             tab.loading = true;
             tab.progress = 5;
             if (!Pages.is(url, "error")) tab.failed = null;
-            tab.page = tab.url = url;
+            tab.page = tab.url = latestPage = url;
             tab.title = "";
             tab.icon = null;
             tab.lang = tab.translated = null;
@@ -1079,7 +1083,7 @@ public class MainActivity extends Activity {
         }
 
         @Override public void doUpdateVisitedHistory(WebView view, String url, boolean reload) {
-            tab.page = tab.url = url;
+            tab.page = tab.url = latestPage = url;
             if (!tab.secret && !isApp()) store.visit(url, "");
             if (tab == active) refresh();
         }

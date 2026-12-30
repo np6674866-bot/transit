@@ -1,0 +1,10 @@
+<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Diensttest</title><body style="font:20px sans-serif;padding:16px"><h1>Diensttest</h1><p id="e">läuft</p><script>
+// Dieselben Anfragen, einmal direkt und einmal über einen Hintergrunddienst, wie ihn m.twitch.tv benutzt.
+const holt = url => fetch(url, { mode: 'no-cors', cache: 'no-store' }).then(() => 1, () => 0);
+const alle = async () => [await holt('https://edge.ads.twitch.tv/ads?bp=preroll'), await holt('https://ad.doubleclick.net/ddm/ad.js'), await holt('https://www.wikipedia.org/favicon.ico')];
+(async () => {
+  const dienst = !!navigator.serviceWorker.controller, r = await alle();
+  e.textContent = `dienst=${dienst} twitchwerbung=${r[0]} doubleclick=${r[1]} erlaubt=${r[2]}`;
+  await fetch(`/stand?wer=${dienst ? 56 : 55}&at=${r[0]}&an=${r[1]}&versteckt=${r[2]}`);
+  if (!dienst) { await navigator.serviceWorker.register('dienst.js'); await navigator.serviceWorker.ready; setTimeout(() => location.reload(), 1500); }
+})();</script></body></html>
