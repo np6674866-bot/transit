@@ -21,11 +21,12 @@ public static class Blick {
   [DllImport("user32.dll")] static extern bool GetCursorPos(out P p);
   [DllImport("user32.dll")] static extern void mouse_event(uint f, int x, int y, uint d, UIntPtr e);
   [DllImport("user32.dll")] static extern bool SystemParametersInfo(uint a, uint b, IntPtr c, uint d);
+  public static bool Trennen;
   static volatile bool an; static Thread faden;
-  public static int Bilder, Falsch, Groessen, Wechsel, Serien; public static string Farben = "";
+  public static int Bilder, Falsch, Davor, Groessen, Wechsel, Serien; public static string Farben = "";
   static IntPtr Gruen(out R r) { IntPtr f = IntPtr.Zero; R q = new R(); EnumWindows((h, _) => { if (IsWindowVisible(h) && !Verhuellt(h)) { var s = new StringBuilder(100); GetWindowText(h, s, 100); if (s.ToString().StartsWith("Gruentest")) { f = h; GetWindowRect(h, out q); return false; } } return true; }, IntPtr.Zero); r = q; return f; }
   public static void Start() {
-    Bilder = Falsch = Groessen = Wechsel = Serien = 0; Farben = ""; an = true;
+    Bilder = Falsch = Davor = Groessen = Wechsel = Serien = 0; Farben = ""; an = true;
     faden = new Thread(() => {
       IntPtr dc = GetDC(IntPtr.Zero); IntPtr vorher = IntPtr.Zero; int breite = 0; bool schlecht = false; var farben = new Dictionary<uint, int>();
       while (an) {
@@ -36,6 +37,8 @@ public static class Blick {
         vorher = h; breite = r.r - r.l;
         int x = Math.Min(r.l + 120, 1010), y = Math.Min(r.t + 260, 700); uint c = GetPixel(dc, x, y); Bilder++;
         bool gut = (c & 0xff) < 60 && ((c >> 8) & 0xff) > 140 && ((c >> 16) & 0xff) < 60;
+        // Das alte Fenster trägt den Titel noch kurz weiter, während dort schon der nächste Tab lädt.
+        if (!gut && Wechsel == 0 && Trennen) { Davor++; continue; }
         if (!gut) { Falsch++; if (!schlecht) Serien++; int n; farben.TryGetValue(c, out n); farben[c] = n + 1; } schlecht = !gut;
       }
       foreach (var f in farben) Farben += string.Format(" #{0:x2}{1:x2}{2:x2}x{3}", f.Key & 0xff, (f.Key >> 8) & 0xff, (f.Key >> 16) & 0xff, f.Value);
@@ -65,8 +68,8 @@ function Ergebnis($name, $erlaubt) {
   "ERGEBNIS $name`: $([Blick]::Bilder) Proben, $([Blick]::Falsch) falsch ($([Math]::Round($anteil, 1)) %) in $([Blick]::Serien) Aussetzern, $([Blick]::Groessen) Größensprünge, $([Blick]::Wechsel) Fensterwechsel, Farben$([Blick]::Farben)"
   if ([Blick]::Serien -gt $erlaubt) { $script:fehler += "$name flackert ($([Blick]::Serien) Aussetzer)" }
 }
-[Blick]::Auf(260, 24); [Blick]::Start(); [Blick]::Runter(); [Blick]::Nach(275, 26, 400); Start-Sleep -Milliseconds 500
-[Blick]::Nach(330, 200, 300); Start-Sleep -Milliseconds 500; Ergebnis 'Herausziehen' 0; Bild 'heraus'
+[Blick]::Auf(260, 24); [Blick]::Trennen = $true; [Blick]::Start(); [Blick]::Runter(); [Blick]::Nach(275, 26, 400); Start-Sleep -Milliseconds 500
+[Blick]::Nach(330, 200, 300); Start-Sleep -Milliseconds 500; Ergebnis 'Herausziehen' 0; "Im alten Fenster davor: $([Blick]::Davor)"; [Blick]::Trennen = $false; Bild 'heraus'
 [Blick]::Start(); foreach ($z in @(@(480, 300), @(200, 180), @(420, 250), @(250, 320), @(500, 190), @(300, 260))) { [Blick]::Nach($z[0], $z[1], 500) }; Ergebnis 'Umherziehen' 0; Bild 'umher'
 [Blick]::Nach(330, 120, 300); [Blick]::Hoch(); Start-Sleep 1
 # Wieder hinein, dann knapp unter der Leiste zittern, wie es eine Hand eben tut.
