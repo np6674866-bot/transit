@@ -73,6 +73,10 @@ $neu = @([Rahmen]::Alle() | Where-Object { $_.Titel -match '^Gruentest' })[0]; [
 1..8 | ForEach-Object { [Blick]::Nach((340 + 6 * $_), 72, 160); [Blick]::Nach((343 + 6 * $_), 36, 160) }; [Blick]::Nach(420, 220, 250); Start-Sleep -Milliseconds 300
 "Fensterwechsel beim Zittern: $([Blick]::Wechsel)"; if ([Blick]::Wechsel -gt 2) { $fehler += "Der Tab springt beim Zittern $([Blick]::Wechsel)-mal hin und her" }
 [Blick]::Stopp(); Bild 'zittern'; [Blick]::Hoch(); Start-Sleep 1
+# Nur kurz heraus, gleich zurück und loslassen: Er muss wieder in der Leiste sein.
+$neu = @([Rahmen]::Alle() | Where-Object { $_.Titel -match '^Gruentest' })[0]; [Blick]::Auf(($neu.X + 110), ($neu.Y + 24)); [Blick]::Runter(); [Blick]::Nach(330, 24, 500); [Blick]::Hoch(); Start-Sleep 1
+[Blick]::Auf(330, 24); [Blick]::Runter(); [Blick]::Nach(340, 24, 300); Start-Sleep -Milliseconds 500; [Blick]::Nach(345, 80, 150); Start-Sleep -Milliseconds 400; [Blick]::Nach(345, 26, 150); [Blick]::Hoch(); Start-Sleep 1
+$n = @([Rahmen]::Alle() | Where-Object { $_.Titel -match 'Transit$' }).Count; "Kurz heraus und zurück: $n Fenster"; if ($n -ne 1) { $fehler += 'Kurz heraus und zurück lässt ein zweites Fenster stehen' }
 Get-Process transit, python -ErrorAction SilentlyContinue | Stop-Process -Force
 if ($fehler) { $fehler; exit 1 }
 'Flackern: alles in Ordnung.'

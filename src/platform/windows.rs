@@ -16,7 +16,7 @@ use windows::{
         Foundation::{CloseHandle, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM},
         Graphics::{
             Dwm::{DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute},
-            Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromPoint},
+            Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTONULL, MONITORINFO, MonitorFromPoint},
         },
         Globalization::GetUserDefaultUILanguage,
         System::{
@@ -34,7 +34,7 @@ use windows::{
             Input::KeyboardAndMouse::{GetAsyncKeyState, GetKeyState, GetLastInputInfo, LASTINPUTINFO, ReleaseCapture, VK_CONTROL, VK_LBUTTON, VK_MENU, VK_RBUTTON, VK_SHIFT},
             Shell::{SHCreateMemStream, ShellExecuteW},
             WindowsAndMessaging::{
-                CallWindowProcW, EnumThreadWindows, GW_HWNDNEXT, GWL_EXSTYLE, GWLP_WNDPROC, GetCursorPos, GetTopWindow, GetWindow, GetWindowRect, IsWindowVisible, SWP_NOZORDER, WS_EX_TRANSPARENT, GetClassNameW, GetForegroundWindow, GetSystemMetrics, GetWindowLongPtrW, SM_SWAPBUTTON,
+                CallWindowProcW, EnumThreadWindows, GW_HWNDNEXT, GWL_EXSTYLE, GWL_STYLE, GWLP_WNDPROC, GetCursorPos, GetTopWindow, GetWindow, GetWindowRect, IsWindowVisible, SWP_NOZORDER, WS_CLIPCHILDREN, WS_EX_TRANSPARENT, GetClassNameW, GetForegroundWindow, GetSystemMetrics, GetWindowLongPtrW, SM_SWAPBUTTON,
                 GetWindowThreadProcessId, PostMessageW, RegisterWindowMessageW, SetWindowLongPtrW, WM_CLOSE, WNDPROC,
                 HWND_TOP, IDOK, MB_ICONINFORMATION, MB_OK, MB_OKCANCEL, MessageBoxW, SW_SHOWNORMAL,
                 SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetWindowPos,
@@ -1060,16 +1060,41 @@ pub fn release_mouse() {
     }
 }
 
-/// Freie Fläche des Bildschirms unter dem Mauszeiger, ohne Taskleiste: links, oben, Breite, Höhe.
-pub fn work_area() -> Option<(f64, f64, f64, f64)> {
+/// Verschiebt ein Fenster. Anders als `set_outer_position` zeichnet das nichts neu: Beim Ziehen
+/// geschieht es über hundertmal in der Sekunde.
+pub fn move_to(window: &Window, (x, y): (f64, f64)) {
+    unsafe {
+        let _ = SetWindowPos(HWND(window.hwnd() as _), None, x as i32, y as i32, 0, 0, SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOSIZE);
+    }
+}
+
+/// Das Fenster malt seinen Hintergrund nicht über die Seiten darin. `tao` setzt die Eigenschaften
+/// eines Fensters manchmal neu; darum gehört das in jede neue Aufteilung.
+pub fn keep_children(window: &Window) {
+    let hwnd = HWND(window.hwnd() as _);
+    unsafe {
+        let style = GetWindowLongPtrW(hwnd, GWL_STYLE);
+        if style & WS_CLIPCHILDREN.0 as isize == 0 {
+            SetWindowLongPtrW(hwnd, GWL_STYLE, style | WS_CLIPCHILDREN.0 as isize);
+        }
+    }
+}
+
+/// Der Bildschirm unter dem Mauszeiger, ohne Taskleiste.
+pub fn work_area() -> Option<super::Screen> {
     unsafe {
         let mut point = POINT::default();
         GetCursorPos(&mut point).ok()?;
         let mut info = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
         let monitor = MonitorFromPoint(point, MONITOR_DEFAULTTONEAREST);
         GetMonitorInfoW(monitor, &mut info).ok().ok()?;
-        let r = info.rcWork;
-        Some((r.left.into(), r.top.into(), (r.right - r.left).into(), (r.bottom - r.top).into()))
+        let ends = |dx: i32, dy: i32| {
+            let beyond = POINT { x: point.x + dx, y: point.y + dy };
+            MonitorFromPoint(beyond, MONITOR_DEFAULTTONULL).is_invalid()
+        };
+        let (r, m) = (info.rcWork, info.rcMonitor);
+        let open = [ends(m.left - point.x - 8, 0), ends(0, m.top - point.y - 8), ends(m.right - point.x + 8, 0)];
+        Some(((r.left.into(), r.top.into(), (r.right - r.left).into(), (r.bottom - r.top).into()), open))
     }
 }
 

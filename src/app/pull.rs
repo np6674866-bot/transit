@@ -21,19 +21,22 @@ const SPARE_TIME: Duration = Duration::from_secs(20);
 /// So lange muss ein Fenster, das an seiner Leiste gezogen wird, über einer anderen stehen. Wer es
 /// nur daran vorbeischiebt, will es nicht hineinlegen.
 const DWELL: Duration = Duration::from_millis(350);
-/// Direkt nach dem Herausziehen steht der Zeiger noch nahe an der alten Leiste.
-const CALM: Duration = Duration::from_millis(120);
+/// So weit unter einer Leiste muss der Zeiger gewesen sein, bevor sie den Tab wieder annimmt. Sonst
+/// spränge er bei jeder kleinen Handbewegung zwischen den Fenstern hin und her.
+const CLEAR: f64 = 90.0;
 
 /// Ein Fenster, das am Mauszeiger hängt.
 pub(super) struct Flight {
     pub no: u32,
     /// Gezogen wird der Tab selbst und nicht nur das Fenster.
     by_tab: bool,
-    since: Instant,
     /// Die Leiste darunter: Fenster, Stelle und seit wann. Und ob sie den Platz schon zeigt.
     over: Option<(u32, usize, Instant)>,
     shown: bool,
-    /// Abstand des Mauszeigers von der Ecke des Fensters, falls Transit es selbst bewegt.
+    /// Leiste, die der Zeiger erst verlassen muss, und wie weit. Meist die, aus der der Tab kam.
+    avoid: Option<(u32, f64)>,
+    /// Abstand des Mauszeigers von der Ecke des Fensters, falls Transit es selbst bewegt. Ohne die
+    /// Vergrößerung des Bildschirms gerechnet, denn die kann auf dem nächsten eine andere sein.
     grip: Option<(f64, f64)>,
     last: (f64, f64),
     /// Eingerastet am Bildschirmrand; und die Größe davor.
@@ -123,7 +126,7 @@ impl App {
 
     fn launch(&mut self, win: Win, tab: Tab, size: (f64, f64)) {
         let at = self.under_cursor();
-        let no = win.no;
+        let (source, no) = (self.win.no, win.no);
         self.others.push(std::mem::replace(&mut self.win, win));
         self.front = no;
         self.win.window.set_inner_size(LogicalSize::new(size.0, size.1));
@@ -137,7 +140,7 @@ impl App {
         self.win.window.set_visible(true);
         self.win.window.set_focus();
         if platform::mouse_down() {
-            self.fly(true);
+            self.fly_from(true, Some((source, CLEAR)));
         }
         self.save_session();
     }
@@ -150,16 +153,23 @@ impl App {
 
     /// Hängt das jetzige Fenster an den Mauszeiger.
     pub(super) fn fly(&mut self, by_tab: bool) {
+        // Liegt schon eine Leiste darunter, ist erst einmal dieses Fenster gemeint.
+        let under = self.strip_below(self.win.no).map(|s| (s.no, 44.0));
+        self.fly_from(by_tab, under);
+    }
+
+    fn fly_from(&mut self, by_tab: bool, avoid: Option<(u32, f64)>) {
         let window = &self.win.window;
         let cursor = window.cursor_position().map_or((0.0, 0.0), |c| (c.x, c.y));
-        let corner = window.outer_position().ok().map(|p| (cursor.0 - f64::from(p.x), cursor.1 - f64::from(p.y)));
+        let scale = window.scale_factor();
+        let corner = window.outer_position().ok().map(|p| ((cursor.0 - f64::from(p.x)) / scale, (cursor.1 - f64::from(p.y)) / scale));
         let grip = corner.filter(|_| by_tab && platform::MOVES_WINDOWS);
         self.flight = Some(Flight {
             no: self.win.no,
             by_tab,
-            since: Instant::now(),
             over: None,
             shown: false,
+            avoid,
             grip,
             last: cursor,
             snapped: None,
@@ -183,14 +193,17 @@ impl App {
             return;
         }
         flight.last = (c.x, c.y);
-        let area = platform::work_area();
-        let snap = area.and_then(|(x, y, width, _)| match () {
-            () if c.x <= x + 2.0 => Some(Snap::Left),
-            () if c.x >= x + width - 3.0 => Some(Snap::Right),
-            () if c.y <= y + 2.0 => Some(Snap::Whole),
+        // Grenzt dort ein weiterer Bildschirm an, ist es kein Rand, sondern der Weg hinüber.
+        let screen = platform::work_area();
+        let area = screen.map(|s| s.0);
+        let snap = screen.and_then(|((x, y, width, _), [left, top, right])| match () {
+            () if left && c.x <= x + 2.0 => Some(Snap::Left),
+            () if right && c.x >= x + width - 3.0 => Some(Snap::Right),
+            () if top && c.y <= y + 2.0 => Some(Snap::Whole),
             () => None,
         });
-        if snap != flight.snapped {
+        let changed = snap != flight.snapped;
+        if changed {
             flight.snapped = snap;
             if snap.is_none() {
                 win.window.set_inner_size(flight.size);
@@ -202,9 +215,12 @@ impl App {
                 Snap::Right => (x + width / 2.0, width / 2.0),
                 Snap::Whole => (x, width),
             };
-            platform::place(&win.window, (left, y, wide, height));
+            if changed {
+                platform::place(&win.window, (left, y, wide, height));
+            }
         } else {
-            win.window.set_outer_position(PhysicalPosition::new(c.x - grip.0, c.y - grip.1));
+            let scale = win.window.scale_factor();
+            platform::move_to(&win.window, (c.x - grip.0 * scale, c.y - grip.1 * scale));
         }
     }
 
@@ -240,18 +256,29 @@ impl App {
         })
     }
 
+    /// Ist der Mauszeiger noch in der Nähe der Leiste eines bestimmten Fensters?
+    fn near_strip(&self, no: u32, reach: f64) -> bool {
+        let Some(w) = self.wins().find(|w| w.no == no) else { return false };
+        let (Ok(cursor), Ok(at)) = (w.window.cursor_position(), w.window.inner_position()) else { return false };
+        let scale = w.window.scale_factor();
+        let (x, y) = ((cursor.x - f64::from(at.x)) / scale, (cursor.y - f64::from(at.y)) / scale);
+        let width = f64::from(w.window.inner_size().width) / scale;
+        (-reach..width + reach).contains(&x) && (-reach..reach).contains(&y)
+    }
+
     /// Das Fenster am Mauszeiger hat sich bewegt.
     pub(super) fn hover(&mut self) {
         let Some(flight) = &self.flight else { return };
-        let (no, live, calm) = (flight.no, flight.grip.is_some(), flight.since.elapsed() < CALM);
+        let (no, live, avoid) = (flight.no, flight.grip.is_some(), flight.avoid);
         if !platform::mouse_down() {
             return;
         }
         self.follow();
-        if calm {
-            return;
+        let near = avoid.is_some_and(|(strip, reach)| self.near_strip(strip, reach));
+        if let Some(flight) = self.flight.as_mut().filter(|_| !near) {
+            flight.avoid = None;
         }
-        let strip = self.strip_below(no);
+        let strip = self.strip_below(no).filter(|s| !near || avoid.is_none_or(|a| a.0 != s.no));
         if live {
             if let Some(strip) = strip {
                 self.swallow(no, strip);
@@ -321,7 +348,10 @@ impl App {
             self.win.window.set_inner_size(flight.size);
             self.win.window.set_maximized(true);
         }
-        let Some((to, at, _)) = flight.over.filter(|_| flight.shown) else { return };
+        // Losgelassen über einer Leiste heißt immer: dort hinein.
+        let below = self.strip_below(flight.no).filter(|_| flight.grip.is_some()).map(|s| (s.no, s.at));
+        let shown = flight.over.filter(|_| flight.shown).map(|o| (o.0, o.1));
+        let Some((to, at)) = shown.or(below) else { return };
         self.landing(to, None);
         if self.enter(flight.no) {
             let ids: Vec<_> = self.win.tabs.iter().map(|t| t.id).collect();

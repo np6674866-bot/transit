@@ -1135,6 +1135,7 @@ impl App {
         if minimized {
             return;
         }
+        platform::keep_children(&self.win.window);
         let size = self.win.window.inner_size().to_logical::<f64>(self.win.window.scale_factor());
         if size.width < 1.0 || size.height < 1.0 {
             return;

@@ -38,7 +38,7 @@ const drag = e => {
   if (!held.moving && Math.abs(e.clientX - held.start) < 6 && e.clientY < 44) return;
   if (!held.moving) { held.moving = true; held.top = e.clientY; send('tab_grab'); }
   // Aus der Leiste gezogen: Der Tab bekommt ein eigenes Fenster, das der Maus folgt.
-  if (e.clientY > 58 || e.clientY < -24 || e.clientX < -40 || e.clientX > innerWidth + 40) {
+  if (e.clientY > (held.caught ? 84 : 58) || e.clientY < -24 || e.clientX < -40 || e.clientX > innerWidth + 40) {
     const { node, id } = held;
     held = null;
     node.classList.remove('drag');
@@ -254,7 +254,7 @@ window.transit = {
     const node = tabNodes.get(id);
     if (!node) return;
     node.classList.remove('enter');
-    held = { node, id, start: -1e4, grip: Math.min(110, node.offsetWidth / 2), moving: true, x };
+    held = { node, id, start: -1e4, grip: Math.min(110, node.offsetWidth / 2), moving: true, x, caught: true };
     follow();
   },
   landing(tab) {

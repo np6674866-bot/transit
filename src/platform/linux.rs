@@ -598,9 +598,11 @@ pub fn create_app_links(_app: &crate::apps::WebApp) -> Result<Vec<std::path::Pat
 /// Hier zieht die Fensterverwaltung.
 pub const MOVES_WINDOWS: bool = false;
 pub fn release_mouse() {}
-pub fn work_area() -> Option<(f64, f64, f64, f64)> {
+pub fn work_area() -> Option<super::Screen> {
     None
 }
+pub fn move_to(_: &Window, _: (f64, f64)) {}
+pub fn keep_children(_: &Window) {}
 pub fn place(_: &Window, _: (f64, f64, f64, f64)) {}
 
 /// GTK verrät nicht, was sonst noch zwischen den Fenstern liegt.

@@ -15,6 +15,10 @@ pub use imp::*;
 pub use setup::*;
 
 /// Ein Tastenkürzel des Browsers. `key` ist ein Windows-Tastencode.
+/// Freie Fläche eines Bildschirms (links, oben, Breite, Höhe), und ob er links, oben und rechts
+/// wirklich endet oder ein weiterer angrenzt.
+pub type Screen = ((f64, f64, f64, f64), [bool; 3]);
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Shortcut {
     NewTab,
