@@ -12,11 +12,16 @@ use std::{
 
 use serde::Deserialize;
 
+use crate::i18n;
 use crate::lists::{agent, sha256, write_atomic};
 
 const BASE: &str = "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data";
-/// Übersetzt wird immer ins Deutsche, bei anderen Sprachen als Englisch über das Englische.
-const TARGET: &str = "de";
+/// Übersetzt wird in die Sprache der Oberfläche. Ins Deutsche geht es, außer bei englischen Seiten,
+/// über das Englische.
+fn target() -> (&'static str, L) {
+    if i18n::english() { ("en", L::Eng) } else { ("de", L::Deu) }
+}
+
 /// So heißen die Dateien im Verzeichnis und bei uns.
 const FILES: [(&str, &str); 3] = [("lexicalShortlist", "lex"), ("vocab", "vocab"), ("model", "model")];
 
@@ -25,6 +30,7 @@ type Language = (&'static str, &'static str, &'static str, whatlang::Lang);
 use whatlang::Lang as L;
 const LANGUAGES: &[Language] = &[
     ("en", "Englisch", "en", L::Eng),
+    ("de", "Deutsch", "de", L::Deu),
     ("fr", "Französisch", "fr", L::Fra),
     ("es", "Spanisch", "es", L::Spa),
     ("it", "Italienisch", "it", L::Ita),
@@ -61,7 +67,7 @@ const LANGUAGES: &[Language] = &[
 ];
 
 pub fn languages() -> impl Iterator<Item = (&'static str, &'static str)> {
-    LANGUAGES.iter().map(|l| (l.0, l.1))
+    LANGUAGES.iter().filter(|l| l.0 != target().0).map(|l| (l.0, i18n::t(l.1)))
 }
 
 fn find(code: &str) -> Option<&'static Language> {
@@ -69,16 +75,16 @@ fn find(code: &str) -> Option<&'static Language> {
 }
 
 pub fn known(code: &str) -> Option<&'static str> {
-    find(code).map(|l| l.0)
+    find(code).map(|l| l.0).filter(|c| *c != target().0)
 }
 
 pub fn name(code: &str) -> &'static str {
-    find(code).map_or("", |l| l.1)
+    find(code).map_or("", |l| i18n::t(l.1))
 }
 
 /// Sucht nur unter Sprachen, die in Frage kommen; das macht kurze Texte viel sicherer.
 fn detector() -> whatlang::Detector {
-    whatlang::Detector::with_allowlist(LANGUAGES.iter().map(|l| l.3).chain([L::Deu]).collect())
+    whatlang::Detector::with_allowlist(LANGUAGES.iter().map(|l| l.3).collect())
 }
 
 /// Fremdsprache einer Seite, falls sie sicher genug erkannt ist und übersetzt werden kann.
@@ -90,10 +96,10 @@ pub fn detect(declared: &str, sample: &str) -> Option<&'static str> {
     if letters >= 40
         && let Some(info) = detector().detect(sample)
     {
-        if info.lang() == L::Deu && info.confidence() > 0.3 {
+        if info.lang() == target().1 && info.confidence() > 0.3 {
             return None;
         }
-        let guess = LANGUAGES.iter().find(|l| l.3 == info.lang()).map(|l| l.0);
+        let guess = LANGUAGES.iter().find(|l| l.3 == info.lang()).map(|l| l.0).filter(|c| *c != target().0);
         if info.is_reliable() || guess.is_some_and(|g| g == declared) {
             return guess;
         }
@@ -105,7 +111,8 @@ pub fn detect(declared: &str, sample: &str) -> Option<&'static str> {
 /// Nötige Modelle in der Reihenfolge, in der sie angewendet werden.
 pub fn pairs(from: &str) -> Vec<String> {
     let model = find(from).map_or(from, |l| l.2);
-    if model == "en" { vec![format!("en-{TARGET}")] } else { vec![format!("{model}-en"), format!("en-{TARGET}")] }
+    let to = target().0;
+    if model == "en" || to == "en" { vec![format!("{model}-{to}")] } else { vec![format!("{model}-en"), format!("en-{to}")] }
 }
 
 fn file(dir: &Path, pair: &str, name: &str) -> PathBuf {
@@ -284,6 +291,10 @@ mod tests {
             for pair in pairs(code) {
                 assert!(catalog.pick(&pair).is_some(), "{pair}");
             }
+        }
+        // Ist die Oberfläche englisch, geht es aus jeder Sprache direkt ins Englische.
+        for l in LANGUAGES.iter().filter(|l| l.0 != "en") {
+            assert!(catalog.pick(&format!("{}-en", l.2)).is_some(), "{}", l.0);
         }
     }
 

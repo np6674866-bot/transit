@@ -7,7 +7,7 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
-use crate::{profile::now, shield::host_of};
+use crate::{i18n::t, profile::now, shield::host_of};
 
 const KEEP: usize = 100;
 
@@ -84,7 +84,7 @@ impl Downloads {
     pub fn restore(mut list: Vec<Download>) -> Self {
         for d in list.iter_mut().filter(|d| d.running()) {
             d.state = State::Failed;
-            d.note = "Beim Beenden abgebrochen".into();
+            d.note = t("Beim Beenden abgebrochen").into();
         }
         Self { list, fresh: false }
     }

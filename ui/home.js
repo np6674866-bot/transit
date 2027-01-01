@@ -18,13 +18,13 @@ const render = () => {
     a.onclick = e => { if (!e.ctrlKey && !e.shiftKey && e.button === 0) { e.preventDefault(); send('go', { text: t.url }); } };
     a.oncontextmenu = e => { e.preventDefault(); openEditor(i); };
     return a;
-  }), el('a', { className: 'tile add', href: '#', title: 'Favorit hinzufügen', onclick: e => { e.preventDefault(); openEditor(null); } },
-    el('i', {}, icon('plus')), el('span', { textContent: 'Hinzufügen' }))];
+  }), el('a', { className: 'tile add', href: '#', title: T('Favorit hinzufügen'), onclick: e => { e.preventDefault(); openEditor(null); } },
+    el('i', {}, icon('plus')), el('span', { textContent: T('Hinzufügen') }))];
   const pages = Math.ceil(cells.length / PER_PAGE);
   page = Math.min(page, pages - 1);
   $('#tiles').replaceChildren(...cells.slice(page * PER_PAGE, (page + 1) * PER_PAGE));
   $('#dots').replaceChildren(...(pages > 1 ? Array.from({ length: pages }, (_, i) => el('button', {
-    className: i === page ? 'on' : '', ariaLabel: `Seite ${i + 1}`, onclick() { page = i; render(); },
+    className: i === page ? 'on' : '', ariaLabel: T('Seite {0}', i + 1), onclick() { page = i; render(); },
   })) : []));
 };
 
@@ -67,7 +67,7 @@ addEventListener('resize', () => { clearTimeout(resizing); resizing = setTimeout
 const openEditor = index => {
   editing = index;
   const t = index === null ? { title: '', url: '' } : tiles[index];
-  $('#edit h1').textContent = index === null ? 'Favorit hinzufügen' : 'Favorit bearbeiten';
+  $('#edit h1').textContent = index === null ? T('Favorit hinzufügen') : T('Favorit bearbeiten');
   $('#tile-title').value = t.title;
   $('#tile-url').value = t.url;
   $('#remove').hidden = index === null;
@@ -95,7 +95,7 @@ window.transit = {
     document.body.classList.toggle('still', !data.animated);
     document.body.classList.toggle('private', !!data.private);
     $('#private').hidden = !data.private;
-    if (data.private) { document.title = 'Privater Tab'; data.background = 'plain'; data.show_tiles = false; }
+    if (data.private) { document.title = T('Privater Tab'); data.background = 'plain'; data.show_tiles = false; }
     tiles = data.tiles;
     $('#tiles').hidden = $('#dots').hidden = !data.show_tiles;
     render();

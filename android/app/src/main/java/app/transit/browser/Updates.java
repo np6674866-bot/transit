@@ -39,8 +39,8 @@ final class Updates {
             try {
                 HttpURLConnection c = open("https://api.github.com/repos/" + REPO + "/releases/latest");
                 if (c.getResponseCode() == 200) found = newer(new JSONObject(new String(all(c.getInputStream(), 4_000_000), "UTF-8")), now);
-                else if (c.getResponseCode() != 404) error = "GitHub antwortet nicht (" + c.getResponseCode() + ")";
-            } catch (Exception e) { error = "Keine Verbindung zu GitHub"; }
+                else if (c.getResponseCode() != 404) error = L.t("GitHub antwortet nicht ({0})", c.getResponseCode());
+            } catch (Exception e) { error = L.t("Keine Verbindung zu GitHub"); }
             Found f = found;
             String e = error;
             activity.runOnUiThread(() -> { if (!activity.isDestroyed()) result.done(f, e); });
@@ -89,7 +89,7 @@ final class Updates {
                     int flags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0);
                     s.commit(PendingIntent.getBroadcast(activity, 1, new Intent(activity, Antwort.class), flags).getIntentSender());
                 }
-            } catch (Exception e) { error = "Das Update konnte nicht geladen werden"; }
+            } catch (Exception e) { error = L.t("Das Update konnte nicht geladen werden"); }
             String e = error;
             activity.runOnUiThread(() -> { if (!activity.isDestroyed()) result.done(found, e); });
         }).start();

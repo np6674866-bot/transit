@@ -47,6 +47,7 @@ def seiten = tasks.register('seiten', Copy) {
         include 'home.*', 'history.*', 'bookmarks.*', 'library.css', 'settings.css', 'error.*', 'blocked.*', 'common.*', 'scenes.js', 'translator.js', 'translator-worker.js'
         filesMatching('*.html') { filter(anpassen) }
     }
+    from('../../ui/en.json')
     from('src/main/ui') { filesMatching('*.html') { filter(anpassen) } }
     filteringCharset = 'UTF-8'
     from('../../assets/fotos') { into 'foto' }

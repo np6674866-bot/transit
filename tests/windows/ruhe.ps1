@@ -5,7 +5,7 @@ $ErrorActionPreference = 'Stop'
 $exe = (Resolve-Path "$Ordner\transit.exe").Path
 $env:TRANSIT_PROFILE = "$PWD\profil"; $env:TRANSIT_PROTOKOLL = '1'
 New-Item -ItemType Directory -Force profil | Out-Null
-'{"updates":false,"sleep_minutes":2,"memory_limit":0,"translate":false}' | Set-Content -Encoding ascii profil\settings.json
+'{"language":"de","updates":false,"sleep_minutes":2,"memory_limit":0,"translate":false}' | Set-Content -Encoding ascii profil\settings.json
 $server = Start-Process python -ArgumentList '-m', 'http.server', '8123', '--bind', '127.0.0.1', '--directory', "`"$PSScriptRoot`"" -PassThru -WindowStyle Hidden
 $p = Start-Process $exe -PassThru -RedirectStandardError protokoll.txt
 Start-Sleep 12

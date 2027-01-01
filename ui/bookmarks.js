@@ -14,24 +14,24 @@ const line = (m, i, row, sortable) => {
   const a = el('a', { href: m.url, title: m.url, draggable: false }, el('b', { textContent: m.title }), el('span', { textContent: m.url.replace(/^https?:\/\/(www\.)?/, '') }));
   a.onclick = e => { if (!e.ctrlKey && !e.shiftKey) { e.preventDefault(); send('go', { text: m.url }); } };
   return el('div', { className: 'item' }, face(m), a,
-    ...(sortable ? [tool('up', 'Nach vorn', () => send('bookmark_step', { id: m.id, up: true }), i === 0),
-      tool('down', 'Nach hinten', () => send('bookmark_step', { id: m.id, up: false }), i === row.length - 1)] : []),
-    tool('edit', 'Bearbeiten', () => editMark(m)),
-    tool('trash', 'Entfernen', () => send('bookmark_remove', { id: m.id })));
+    ...(sortable ? [tool('up', T('Nach vorn'), () => send('bookmark_step', { id: m.id, up: true }), i === 0),
+      tool('down', T('Nach hinten'), () => send('bookmark_step', { id: m.id, up: false }), i === row.length - 1)] : []),
+    tool('edit', T('Bearbeiten'), () => editMark(m)),
+    tool('trash', T('Entfernen'), () => send('bookmark_remove', { id: m.id })));
 };
 const section = (name, label, row) => {
   const head = el('h2', { textContent: label });
   if (name) {
-    const remove = tool('trash', 'Ordner löschen', () => {
+    const remove = tool('trash', T('Ordner löschen'), () => {
       if (row.length && !remove.dataset.sure) {
         // Ein voller Ordner verschwindet erst nach dem zweiten Klick.
         remove.dataset.sure = '1';
         remove.classList.add('danger');
-        head.firstChild.nodeValue = `„${name}“ mit ${row.length} Lesezeichen löschen? Noch einmal klicken`;
+        head.firstChild.nodeValue = T('„{0}“ mit {1} Lesezeichen löschen? Noch einmal klicken', name, row.length);
         setTimeout(render, 4000);
       } else send('folder_remove', { name });
     });
-    head.append(tool('edit', 'Ordner umbenennen', () => editFolder(name)), remove);
+    head.append(tool('edit', T('Ordner umbenennen'), () => editFolder(name)), remove);
   }
   return el('section', {}, head, ...row.map((m, i) => line(m, i, row, true)));
 };
@@ -41,11 +41,11 @@ const render = () => {
   if (words.length) $('#list').replaceChildren(...found.map((m, i) => line(m, i, found, false)));
   else {
     const top = found.filter(m => !m.folder);
-    $('#list').replaceChildren(...(top.length ? [section('', 'Lesezeichenleiste', top)] : []),
+    $('#list').replaceChildren(...(top.length ? [section('', T('Lesezeichenleiste'), top)] : []),
       ...data.folders.map(name => section(name, name, found.filter(m => m.folder === name))));
   }
   $('#empty').hidden = $('#list').childElementCount > 0;
-  $('#empty').textContent = words.length ? 'Nichts gefunden.' : 'Noch keine Lesezeichen. Mit Strg+D merkst du dir die offene Seite.';
+  $('#empty').textContent = words.length ? T('Nichts gefunden.') : T('Noch keine Lesezeichen. Mit Strg+D merkst du dir die offene Seite.');
 };
 const open = (heading, title, withAddress) => {
   $('#edit h1').textContent = heading;
@@ -56,7 +56,7 @@ const open = (heading, title, withAddress) => {
   $('#title').select();
 };
 const editMark = m => {
-  open(m ? 'Lesezeichen bearbeiten' : 'Lesezeichen hinzufügen', m?.title ?? '', true);
+  open(m ? T('Lesezeichen bearbeiten') : T('Lesezeichen hinzufügen'), m?.title ?? '', true);
   $('#url').value = m?.url ?? '';
   $('#folder').value = m?.folder ?? '';
   saving = () => {
@@ -65,7 +65,7 @@ const editMark = m => {
   };
 };
 const editFolder = name => {
-  open('Ordner umbenennen', name, false);
+  open(T('Ordner umbenennen'), name, false);
   saving = () => { send('folder_rename', { old: name, new: $('#title').value }); };
 };
 $('#edit form').onsubmit = e => { if (saving() === false) e.preventDefault(); };

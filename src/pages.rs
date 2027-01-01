@@ -4,6 +4,8 @@ use std::{borrow::Cow, path::PathBuf};
 
 use wry::http::{Request, Response, header::CONTENT_TYPE};
 
+use crate::i18n;
+
 pub const SCHEME: &str = "transit";
 
 /// WebView2 kennt keine eigenen Schemata; wry bildet sie dort auf `http://<name>.localhost` ab.
@@ -44,11 +46,11 @@ pub fn error(address: &str, cause: &str) -> String {
 /// Was die Adressleiste zeigt: Startseite leer, Einstellungen mit lesbarem Namen.
 pub fn display(address: &str) -> &str {
     if is_page(address, "settings") {
-        "transit://einstellungen"
+        if i18n::english() { "transit://settings" } else { "transit://einstellungen" }
     } else if is_page(address, "history") {
-        "transit://verlauf"
+        if i18n::english() { "transit://history" } else { "transit://verlauf" }
     } else if is_page(address, "bookmarks") {
-        "transit://lesezeichen"
+        if i18n::english() { "transit://bookmarks" } else { "transit://lesezeichen" }
     } else if is_internal(address) || address == "about:blank" {
         ""
     } else {
@@ -58,9 +60,9 @@ pub fn display(address: &str) -> &str {
 
 pub fn from_display(text: &str) -> Option<String> {
     match text.trim_end_matches('/') {
-        "transit://einstellungen" => Some(url("settings")),
-        "transit://verlauf" => Some(url("history")),
-        "transit://lesezeichen" => Some(url("bookmarks")),
+        "transit://einstellungen" | "transit://settings" => Some(url("settings")),
+        "transit://verlauf" | "transit://history" => Some(url("history")),
+        "transit://lesezeichen" | "transit://bookmarks" => Some(url("bookmarks")),
         "transit://start" | "about:blank" => Some(url("home")),
         _ => None,
     }
@@ -82,6 +84,9 @@ fn picture(path: &str) -> Option<(&'static str, Cow<'static, [u8]>)> {
     let photo = photos!("halfdome" "valley" "dolomites" "canyon" "pier" "surf" "fern" "bloom" "earth");
     Some(("image/webp", photo.into()))
 }
+
+/// Die englischen Texte für die eingebauten Seiten.
+static LANG: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| format!("window.LANG = {};", i18n::ENGLISH));
 
 /// Das eigene Hintergrundbild des Nutzers.
 pub fn background_file() -> PathBuf {
@@ -147,6 +152,9 @@ pub fn serve(request: &Request<Vec<u8>>) -> Response<Cow<'static, [u8]>> {
         "/popup.css" => file!("popup.css", "text/css"),
         "/home.css" => file!("home.css", "text/css"),
         "/settings.css" => file!("settings.css", "text/css"),
+        // Deutsch steht schon in den Seiten.
+        "/lang.js" if i18n::english() => (200, "text/javascript", LANG.as_bytes()),
+        "/lang.js" => (200, "text/javascript", &[] as &[u8]),
         "/common.js" => file!("common.js", "text/javascript"),
         "/bar.js" => file!("bar.js", "text/javascript"),
         "/popup.js" => file!("popup.js", "text/javascript"),

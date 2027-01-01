@@ -20,6 +20,8 @@ const MAX_HISTORY: usize = 5000;
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
+    /// Sprache der Oberfläche: "de", "en" oder "auto" wie das System.
+    pub language: String,
     pub search_engine: String,
     pub restore_session: bool,
     pub shield: bool,
@@ -62,6 +64,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
+            language: "auto".into(),
             search_engine: "duckduckgo".into(),
             restore_session: true,
             shield: true,
@@ -90,6 +93,12 @@ impl Default for Settings {
             updated_at: 0,
         }
     }
+}
+
+/// Gewählte Sprache, noch bevor das Profil geladen ist.
+pub fn saved_language(dir: &Path) -> String {
+    let text = fs::read(dir.join("settings.json")).unwrap_or_default();
+    serde_json::from_slice::<Settings>(&text).map_or_else(|_| "auto".into(), |s| s.language)
 }
 
 impl Settings {

@@ -18,6 +18,7 @@ use windows::{
             Dwm::{DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute},
             Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromPoint},
         },
+        Globalization::GetUserDefaultUILanguage,
         System::{
             Com::{IStream, STREAM_SEEK_SET},
             ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS_EX, PROCESS_MEMORY_COUNTERS_EX2},
@@ -48,6 +49,7 @@ use super::Shortcut;
 use crate::{
     Ev, Pane, TabShared,
     downloads::{Download, State},
+    i18n::t,
     pages,
     shield::{Shield, Verdict},
 };
@@ -239,7 +241,7 @@ pub fn check_runtime() -> bool {
     unsafe {
         let choice = MessageBoxW(
             None,
-            w!("Transit braucht die \"WebView2-Laufzeit\" von Microsoft. Sie fehlt auf diesem PC.\n\nOK öffnet die Downloadseite. Danach Transit neu starten."),
+            &HSTRING::from(t("Transit braucht die \"WebView2-Laufzeit\" von Microsoft. Sie fehlt auf diesem PC.\n\nOK öffnet die Downloadseite. Danach Transit neu starten.")),
             w!("Transit"),
             MB_OKCANCEL | MB_ICONINFORMATION,
         );
@@ -677,18 +679,18 @@ unsafe fn track(
 fn failure(reason: COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON) -> (State, &'static str) {
     match reason {
         COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_USER_PAUSED => (State::Paused, ""),
-        COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_USER_CANCELED => (State::Cancelled, "Abgebrochen"),
+        COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_USER_CANCELED => (State::Cancelled, t("Abgebrochen")),
         COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_FILE_MALICIOUS
         | COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_FILE_BLOCKED_BY_POLICY
         | COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_FILE_SECURITY_CHECK_FAILED => {
-            (State::Failed, "Von Windows als gefährlich blockiert")
+            (State::Failed, t("Von Windows als gefährlich blockiert"))
         }
-        COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_FILE_NO_SPACE => (State::Failed, "Kein Speicherplatz frei"),
-        COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_FILE_ACCESS_DENIED => (State::Failed, "Ordner nicht beschreibbar"),
+        COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_FILE_NO_SPACE => (State::Failed, t("Kein Speicherplatz frei")),
+        COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_FILE_ACCESS_DENIED => (State::Failed, t("Ordner nicht beschreibbar")),
         COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_NETWORK_FAILED
         | COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_NETWORK_TIMEOUT
-        | COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_NETWORK_DISCONNECTED => (State::Failed, "Verbindung unterbrochen"),
-        _ => (State::Failed, "Fehlgeschlagen"),
+        | COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_NETWORK_DISCONNECTED => (State::Failed, t("Verbindung unterbrochen")),
+        _ => (State::Failed, t("Fehlgeschlagen")),
     }
 }
 
@@ -1024,6 +1026,11 @@ pub fn rest(view: &WebView) {
             }
         }
     }
+}
+
+/// Läuft Windows auf Deutsch?
+pub fn system_german() -> bool {
+    (unsafe { GetUserDefaultUILanguage() } & 0x3FF) == 0x07
 }
 
 pub fn show_error(text: &str) {

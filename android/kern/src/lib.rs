@@ -5,6 +5,8 @@
 
 #[path = "../../../src/address.rs"]
 mod address;
+#[path = "../../../src/i18n.rs"]
+mod i18n;
 #[path = "../../../src/lists.rs"]
 mod lists;
 #[path = "../../../src/rules.rs"]
@@ -36,6 +38,8 @@ static EXCEPTIONS: Mutex<VecDeque<(String, Arc<HashSet<String>>)>> = Mutex::new(
 
 fn config(text: &str) -> Config {
     let v: Value = serde_json::from_str(text).unwrap_or_default();
+    // Java hat "auto" schon aufgelöst.
+    i18n::set(v["language"].as_str().unwrap_or("de"), true);
     let on = |key: &str, standard: bool| v[key].as_bool().unwrap_or(standard);
     Config {
         enabled: on("shield", true),

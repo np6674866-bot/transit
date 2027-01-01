@@ -15,7 +15,7 @@ const tabNode = id => {
   const fallback = icon('globe');
   img.onerror = () => { img.hidden = true; fallback.removeAttribute('hidden'); };
   const name = el('span', { className: 'name' });
-  const x = el('button', { className: 'x', title: 'Tab schließen (Strg+W)', ariaLabel: 'Tab schließen' }, icon('close'));
+  const x = el('button', { className: 'x', title: T('Tab schließen (Strg+W)'), ariaLabel: T('Tab schließen') }, icon('close'));
   const snd = el('button', { className: 'snd', hidden: true });
   const node = el('div', { className: 'tab', role: 'tab' }, img, fallback, name, snd, x);
   snd.onmousedown = e => e.stopPropagation();
@@ -121,7 +121,7 @@ const renderTabs = first => {
     node.classList.toggle('right', t.beside === 'right');
     if (t.private && !node.private) { node.private = true; const mask = icon('mask'); node.fallback.replaceWith(mask); node.fallback = mask; }
     node.snd.hidden = !t.playing && !t.muted;
-    if (!node.snd.hidden) { setIcon(node.snd, t.muted ? 'silent' : 'sound'); node.snd.title = t.muted ? 'Ton an' : 'Stummschalten'; }
+    if (!node.snd.hidden) { setIcon(node.snd, t.muted ? 'silent' : 'sound'); node.snd.title = t.muted ? T('Ton an') : T('Stummschalten'); }
     node.ariaSelected = String(t.id === state.active);
     if (node.src !== t.icon) {
       node.src = t.icon;
@@ -190,19 +190,19 @@ window.transit = {
     $('#back').disabled = !state.back;
     $('#forward').disabled = !state.forward;
     setIcon($('#reload'), state.loading ? 'stop' : 'reload');
-    $('#reload').title = state.loading ? 'Anhalten (Esc)' : 'Neu laden (F5)';
+    $('#reload').title = state.loading ? T('Anhalten (Esc)') : T('Neu laden (F5)');
     $('#star').classList.toggle('on', state.starred);
     $('#star').disabled = !state.site;
-    $('#star').title = state.starred ? 'Lesezeichen bearbeiten (Strg+D)' : 'Lesezeichen setzen (Strg+D)';
+    $('#star').title = state.starred ? T('Lesezeichen bearbeiten (Strg+D)') : T('Lesezeichen setzen (Strg+D)');
     $('#mini').hidden = !state.video;
     $('#mini').classList.toggle('on', state.mini);
     const t = $('#translate');
     t.hidden = !state.lang && !state.translated && popup !== 'translate';
     t.classList.toggle('on', state.translated);
     t.classList.toggle('busy', state.translating);
-    t.title = state.translated ? 'Übersetzt · Original zeigen' : `Seite übersetzen${state.lang ? ` (${state.lang})` : ''}`;
+    t.title = state.translated ? T('Übersetzt · Original zeigen') : T('Seite übersetzen') + (state.lang ? ` (${state.lang})` : '');
     $('#shield').classList.toggle('off', !state.shield);
-    $('#shield').title = state.shield ? 'Werbeblocker aktiv' : 'Werbeblocker aus';
+    $('#shield').title = state.shield ? T('Werbeblocker aktiv') : T('Werbeblocker aus');
     $('#shield b').textContent = state.shield && state.blocked ? (state.blocked > 999 ? '999+' : state.blocked) : '';
     $('#claude').classList.toggle('on', state.claude);
     $('#claude-page').hidden = $('#claude-screen').hidden = !state.claude || !state.site;
@@ -318,7 +318,7 @@ const renderMarks = () => {
     b.onclick = () => folderPopup(b, ids);
     return Object.assign(b, { ids });
   });
-  const more = el('button', { className: 'more', title: 'Weitere Lesezeichen', ariaLabel: 'Weitere Lesezeichen' }, icon('more'));
+  const more = el('button', { className: 'more', title: T('Weitere Lesezeichen'), ariaLabel: T('Weitere Lesezeichen') }, icon('more'));
   shelf.replaceChildren(...items, ...folders, more);
   // Was nicht in die Zeile passt, steht im Menü rechts.
   const room = shelf.clientWidth - 16;

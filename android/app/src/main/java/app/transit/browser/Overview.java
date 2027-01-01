@@ -79,8 +79,8 @@ final class Overview extends LinearLayout {
         count.setTypeface(null, Typeface.BOLD);
         FrameLayout first = new FrameLayout(c);
         first.addView(count, new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER));
-        first.setContentDescription("Tabs");
-        ImageView second = icon(R.drawable.z_mask, "Private Tabs", text);
+        first.setContentDescription(L.t("Tabs"));
+        ImageView second = icon(R.drawable.z_mask, L.t("Private Tabs"), text);
         normal = first;
         hidden = second;
         first.setOnClickListener(v -> choose(false));
@@ -93,7 +93,7 @@ final class Overview extends LinearLayout {
         addView(pick, top);
 
         search = new EditText(c);
-        search.setHint("In Tabs suchen");
+        search.setHint(L.t("In Tabs suchen"));
         search.setHintTextColor(soft);
         search.setTextColor(text);
         search.setTextSize(16);
@@ -128,11 +128,11 @@ final class Overview extends LinearLayout {
 
         // Unten: neuer Tab in der Mitte, Weiteres rechts.
         FrameLayout foot = new FrameLayout(c);
-        ImageView plus = icon(R.drawable.z_plus, "Neuer Tab", onAccent);
+        ImageView plus = icon(R.drawable.z_plus, L.t("Neuer Tab"), onAccent);
         plus.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33000000), round(accent, 15), round(Color.WHITE, 15)));
         plus.setOnClickListener(v -> host.fresh(this.secret));
         foot.addView(plus, new FrameLayout.LayoutParams(dp(52), dp(50), Gravity.CENTER));
-        ImageView more = icon(R.drawable.z_more, "Weitere Befehle", text);
+        ImageView more = icon(R.drawable.z_more, L.t("Weitere Befehle"), text);
         more.setOnClickListener(this::menu);
         FrameLayout.LayoutParams right = new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.END | Gravity.CENTER_VERTICAL);
         right.setMarginEnd(dp(8));
@@ -216,7 +216,7 @@ final class Overview extends LinearLayout {
 
         grid.removeAllViews();
         List<Tab> list = shown();
-        empty.setText(search.length() > 0 ? "Kein Tab passt dazu" : secret ? "Keine privaten Tabs offen" : "");
+        empty.setText(search.length() > 0 ? L.t("Kein Tab passt dazu") : secret ? L.t("Keine privaten Tabs offen") : "");
         empty.setVisibility(list.isEmpty() ? VISIBLE : GONE);
         for (int i = 0; i < list.size(); i += 2) {
             LinearLayout line = new LinearLayout(getContext());
@@ -238,7 +238,7 @@ final class Overview extends LinearLayout {
         t.setOrientation(VERTICAL);
         t.setBackground(new RippleDrawable(ColorStateList.valueOf(0x22ffffff), round(on ? accent : card, 22), round(Color.WHITE, 22)));
         t.setPadding(dp(4), 0, dp(4), dp(4));
-        t.setContentDescription(tab.name() + (on ? ", offen" : ""));
+        t.setContentDescription(tab.name() + (on ? L.t(", offen") : ""));
         t.setOnClickListener(v -> { keyboard(false); host.open(tab); });
 
         LinearLayout head = new LinearLayout(getContext());
@@ -260,7 +260,7 @@ final class Overview extends LinearLayout {
         name.setFadingEdgeLength(dp(26));
         name.setEllipsize(TextUtils.TruncateAt.MARQUEE);
         head.addView(name, new LayoutParams(0, -2, 1));
-        ImageView shut = icon(R.drawable.z_close, "Tab schließen", on ? onAccent : text);
+        ImageView shut = icon(R.drawable.z_close, L.t("Tab schließen"), on ? onAccent : text);
         shut.setOnClickListener(v -> {
             int at = scroll.getScrollY();
             host.close(tab);
@@ -321,15 +321,15 @@ final class Overview extends LinearLayout {
 
     private void menu(View at) {
         PopupMenu m = new PopupMenu(getContext(), at, Gravity.END);
-        m.getMenu().add(0, 1, 0, "Neuer privater Tab");
+        m.getMenu().add(0, 1, 0, L.t("Neuer privater Tab"));
         int n = 0;
         for (Tab t : host.tabs()) if (t.secret == secret) n++;
         int all = n;
-        if (n > 0) m.getMenu().add(0, 2, 1, secret ? "Private Tabs schließen" : "Alle Tabs schließen");
+        if (n > 0) m.getMenu().add(0, 2, 1, secret ? L.t("Private Tabs schließen") : L.t("Alle Tabs schließen"));
         m.setOnMenuItemClickListener(i -> {
             if (i.getItemId() == 1) host.fresh(true);
-            else new AlertDialog.Builder(getContext()).setMessage(all == 1 ? "Diesen Tab schließen?" : "Alle " + all + (secret ? " privaten" : "") + " Tabs schließen?")
-                .setNegativeButton("Abbrechen", null).setPositiveButton("Schließen", (d, w) -> host.closeAll(secret)).show();
+            else new AlertDialog.Builder(getContext()).setMessage(all == 1 ? L.t("Diesen Tab schließen?") : secret ? L.t("Alle {0} privaten Tabs schließen?", all) : L.t("Alle {0} Tabs schließen?", all))
+                .setNegativeButton(L.t("Abbrechen"), null).setPositiveButton(L.t("Schließen"), (d, w) -> host.closeAll(secret)).show();
             return true;
         });
         m.show();

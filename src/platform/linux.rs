@@ -537,6 +537,11 @@ pub fn since_use(_view: &WebView) -> std::time::Duration {
 }
 pub fn rest(_view: &WebView) {}
 
+/// Nur zum Testen; Vorgabe ist Deutsch.
+pub fn system_german() -> bool {
+    std::env::var("TRANSIT_SYSTEM").map_or(true, |l| l != "en")
+}
+
 pub fn show_error(_text: &str) {}
 
 pub fn check_requests(_web: &Raw, _on: bool) {}

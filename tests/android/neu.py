@@ -45,3 +45,9 @@ def los(h):
     h.pruefe('Zweites Mal ohne Laden', 'Leuchtt' in text, f'{time.time() - beginn:.0f} s')
     h.tippe('Original zeigen', 2); h.pruefe('Original wieder da', s2.js('document.body.innerText') == vorher)
     h.tippe('Menü'); h.tippe('Einstellungen', 4); h.bild('einstellungen')
+
+    # Sprache im laufenden Betrieb umstellen
+    s = Seite('transit.localhost/einstellungen'); s.js("send('set', {key: 'language', value: 'en'})"); time.sleep(3); h.bild('englisch-einstellungen')
+    h.pruefe('Einstellungen auf Englisch', 'Dark mode' in (Seite('transit.localhost/einstellungen').js('document.body.innerText') or ''))
+    h.tippe('Menu', 2); h.bild('englisch-menue'); x = h.baum(); h.pruefe('Menü auf Englisch', all(w in x for w in ('New private tab', 'Find in page')) or 'New private tab' in x and 'Settings' in x)
+    h.adb('shell', 'input', 'keyevent', 'KEYCODE_BACK'); time.sleep(1); h.tippe('Tabs', 2); x = h.baum(); h.bild('englisch-tabs'); h.pruefe('Tab-Übersicht auf Englisch', 'Search tabs' in x and 'New tab' in x)

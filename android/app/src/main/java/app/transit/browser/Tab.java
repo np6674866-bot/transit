@@ -81,7 +81,7 @@ final class Tab {
     String address() { return failed != null ? failed : url; }
 
     String name() {
-        if (Pages.is(address(), "home")) return secret ? "Privater Tab" : "Startseite";
+        if (Pages.is(address(), "home")) return secret ? L.t("Privater Tab") : L.t("Startseite");
         return title.isEmpty() ? Store.shorten(address()) : title;
     }
 }

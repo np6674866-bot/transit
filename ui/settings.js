@@ -1,5 +1,5 @@
 'use strict';
-const KEYS = ['search_engine', 'restore_session', 'shield', 'twitch', 'tracking', 'cookies', 'twitch_updates', 'own_rules', 'show_tiles', 'history', 'passwords', 'sleep_minutes', 'memory_limit', 'animations', 'https', 'clean_links', 'preload', 'speed', 'bookmark_bar', 'translate', 'updates'];
+const KEYS = ['language', 'search_engine', 'restore_session', 'shield', 'twitch', 'tracking', 'cookies', 'twitch_updates', 'own_rules', 'show_tiles', 'history', 'passwords', 'sleep_minutes', 'memory_limit', 'animations', 'https', 'clean_links', 'preload', 'speed', 'bookmark_bar', 'translate', 'updates'];
 const node = key => document.getElementById(key);
 
 for (const key of KEYS) {
@@ -14,14 +14,14 @@ const addScene = (name, label, shelf, ...inside) => {
   sceneButtons[name] = Object.assign(button, { face });
   $(shelf).append(button);
 };
-for (const [name, [label, , plain]] of Object.entries(SCENES)) addScene(name, label, plain ? '#scenes-plain' : '#scenes');
-addScene('plain', 'Einfarbig', '#scenes-plain');
+for (const [name, [label, , plain]] of Object.entries(SCENES)) addScene(name, T(label), plain ? '#scenes-plain' : '#scenes');
+addScene('plain', T('Einfarbig'), '#scenes-plain');
 for (const [name, [label, by]] of Object.entries(PHOTOS)) {
-  addScene(name, label, '#photos');
-  sceneButtons[name].title = `Foto: ${by}`;
+  addScene(name, T(label), '#photos');
+  sceneButtons[name].title = T('Foto: {0}', by);
   sceneButtons[name].face.style.backgroundImage = `url(foto/${name}-klein)`;
 }
-addScene('image', 'Eigenes Bild …', '#photos', icon('plus'));
+addScene('image', T('Eigenes Bild …'), '#photos', icon('plus'));
 (async () => {
   for (const name of Object.keys(SCENES)) {
     await new Promise(done => setTimeout(done));
@@ -42,11 +42,11 @@ $('#image-file').onchange = async e => {
     send('set_image', { data: canvas.toDataURL('image/jpeg', .88).split(',')[1] });
     canvas.width = canvas.height = 0;
   } catch {
-    sceneButtons.image.lastChild.textContent = 'Bild nicht lesbar';
+    sceneButtons.image.lastChild.textContent = T('Bild nicht lesbar');
   }
 };
 
-$('#update').onclick = () => { $('#update').disabled = true; $('#filter-info').textContent = 'Wird aktualisiert …'; send('update_filters'); };
+$('#update').onclick = () => { $('#update').disabled = true; $('#filter-info').textContent = T('Wird aktualisiert …'); send('update_filters'); };
 $('#default').onclick = () => send('install', { default: true });
 $('#install').onclick = () => send('install', { default: false });
 let ready = false;
@@ -57,9 +57,9 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) send
 addEventListener('focus', () => send('settings'));
 $('#clear').onclick = () => {
   const b = $('#clear');
-  if (b.dataset.sure) { delete b.dataset.sure; b.textContent = 'Alles löschen'; send('clear_data'); return; }
-  b.dataset.sure = '1'; b.textContent = 'Wirklich löschen?';
-  setTimeout(() => { delete b.dataset.sure; b.textContent = 'Alles löschen'; }, 4000);
+  if (b.dataset.sure) { delete b.dataset.sure; b.textContent = T('Alles löschen'); send('clear_data'); return; }
+  b.dataset.sure = '1'; b.textContent = T('Wirklich löschen?');
+  setTimeout(() => { delete b.dataset.sure; b.textContent = T('Alles löschen'); }, 4000);
 };
 
 window.transit = {
@@ -76,29 +76,29 @@ window.transit = {
     document.body.classList.toggle('still', !d.settings.animations);
     $('#passwords-line').hidden = !d.has_passwords;
     $('#update').disabled = d.updating;
-    $('#filter-info').textContent = d.updating ? 'Wird aktualisiert …' : d.filter_info;
+    $('#filter-info').textContent = d.updating ? T('Wird aktualisiert …') : d.filter_info;
     const list = d.settings.exceptions.map(site => el('li', {}, site,
-      el('button', { title: `${site} entfernen`, ariaLabel: `${site} entfernen`, onclick: () => send('exception_remove', { site }) }, icon('close'))));
-    $('#exceptions').replaceChildren(...(list.length ? list : [el('li', { className: 'none', textContent: 'Keine' })]));
+      el('button', { title: T('{0} entfernen', site), ariaLabel: T('{0} entfernen', site), onclick: () => send('exception_remove', { site }) }, icon('close'))));
+    $('#exceptions').replaceChildren(...(list.length ? list : [el('li', { className: 'none', textContent: T('Keine') })]));
     $('#apps-section').hidden = !d.apps.length;
     $('#apps').replaceChildren(...d.apps.map(([app, name, url]) => el('div', { className: 'line' },
       el('span', {}, name, el('small', { textContent: url.replace(/^https?:\/\/(www\.)?/, '').slice(0, 60) })),
-      el('span', { className: 'pair' }, el('button', { textContent: 'Öffnen', onclick: () => send('app_open', { app }) }),
-        el('button', { textContent: 'Entfernen', onclick: () => send('app_remove', { app }) })))));
+      el('span', { className: 'pair' }, el('button', { textContent: T('Öffnen'), onclick: () => send('app_open', { app }) }),
+        el('button', { textContent: T('Entfernen'), onclick: () => send('app_remove', { app }) })))));
     $('#setup').hidden = !d.can_install;
-    $('#default').textContent = d.is_default ? 'Ändern' : 'Festlegen';
-    $('#default-info').textContent = d.is_default ? 'Links aus anderen Programmen öffnen sich in Transit.'
-      : d.installed ? 'Öffnet die Windows-Einstellungen. Dort oben auf „Standard festlegen“ klicken.'
-        : 'Installiert Transit zuerst und öffnet dann die Windows-Einstellungen. Dort auf „Standard festlegen“ klicken.';
+    $('#default').textContent = d.is_default ? T('Ändern') : T('Festlegen');
+    $('#default-info').textContent = d.is_default ? T('Links aus anderen Programmen öffnen sich in Transit.')
+      : d.installed ? T('Öffnet die Windows-Einstellungen. Dort oben auf „Standard festlegen“ klicken.')
+        : T('Installiert Transit zuerst und öffnet dann die Windows-Einstellungen. Dort auf „Standard festlegen“ klicken.');
     $('#install-line').hidden = d.installed;
     $('#news').textContent = d.news;
     ready = d.update_ready;
-    $('#news-go').textContent = ready ? 'Jetzt neu starten' : 'Suchen';
+    $('#news-go').textContent = ready ? T('Jetzt neu starten') : T('Suchen');
     $('#always-line').hidden = !d.always.length;
     $('#always').replaceChildren(...d.always.map(([lang, name]) => el('li', {}, name,
-      el('button', { title: `${name} entfernen`, ariaLabel: `${name} entfernen`, onclick: () => send('translate_always', { lang, on: false }) }, icon('close')))));
+      el('button', { title: T('{0} entfernen', name), ariaLabel: T('{0} entfernen', name), onclick: () => send('translate_always', { lang, on: false }) }, icon('close')))));
     $('#languages-line').hidden = !d.languages_mb;
-    $('#languages').textContent = `Belegen ${d.languages_mb} MB auf der Festplatte.`;
+    $('#languages').textContent = T('Belegen {0} MB auf der Festplatte.', d.languages_mb);
     $('#about').textContent = d.about;
   },
 };

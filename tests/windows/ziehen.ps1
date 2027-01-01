@@ -19,7 +19,7 @@ public static class Hand {
 $exe = (Resolve-Path "$Ordner\transit.exe").Path
 $env:TRANSIT_PROFILE = "$PWD\profil"; $env:TRANSIT_PROTOKOLL = '1'
 New-Item -ItemType Directory -Force profil | Out-Null
-'{"updates":false,"translate":false,"language":"de"}' | Set-Content -Encoding ascii profil\settings.json
+'{"language":"de","updates":false,"translate":false}' | Set-Content -Encoding ascii profil\settings.json
 '{"tabs":["http://localhost:8123/english.html","http://localhost:8123/video.html","http://localhost:8123/"],"active":1,"window":[900,560,false]}' | Set-Content -Encoding ascii profil\session.json
 $server = Start-Process python -ArgumentList '-m', 'http.server', '8123', '--bind', '127.0.0.1', '--directory', "`"$PSScriptRoot`"" -PassThru -WindowStyle Hidden
 $fehler = @()

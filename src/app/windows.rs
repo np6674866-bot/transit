@@ -230,7 +230,7 @@ impl App {
                         self.win.tabs.push(*tab);
                         self.select(id);
                     }
-                    self.notify("Das Fenster konnte nicht geöffnet werden", Act::None);
+                    self.notify(t("Das Fenster konnte nicht geöffnet werden"), Act::None);
                     continue;
                 }
             };

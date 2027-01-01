@@ -21,6 +21,9 @@ installiert es bei Bedarf und öffnet die Windows-Einstellungen; den letzten Kli
 „Standard festlegen“ verlangt Windows von dir selbst. Entfernen lässt es sich wie jedes Programm
 über *Windows-Einstellungen → Apps*. Lesezeichen und Anmeldungen bleiben dabei erhalten.
 
+Die Oberfläche gibt es auf Deutsch und Englisch (*Einstellungen → Sprache*); ohne Auswahl richtet sie
+sich nach dem System.
+
 Neue Versionen lädt Transit im Hintergrund und tauscht sie beim nächsten Beenden ein.
 
 ## Android
@@ -62,7 +65,9 @@ In der Adressleiste ergänzt Transit bekannte Adressen („tw“ → twitch.tv).
 suchst du direkt auf einer Seite: `yt` YouTube, `tw` Twitch, `wiki` Wikipedia, `maps` Google Maps,
 `ama` Amazon, `gh` GitHub, `steam` Steam, zum Beispiel `yt lofi`.
 
-Tabs lassen sich mit der Maus verschieben; Rechtsklick auf einen Tab zeigt weitere Befehle.
+Tabs lassen sich mit der Maus verschieben. Nach unten aus der Leiste gezogen, bekommt ein Tab sein
+eigenes Fenster; über der Leiste eines anderen Fensters rutscht er hinein. Rechtsklick auf einen Tab
+zeigt weitere Befehle.
 „Neben der offenen Seite zeigen“ teilt das
 Fenster zwischen zwei Tabs, am Spalt dazwischen lässt sich ziehen. Rechtsklick auf eine Kachel der Startseite bearbeitet oder entfernt sie. Das Schild in der
 Adressleiste schaltet den Blocker für eine Seite ab.

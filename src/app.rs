@@ -25,6 +25,7 @@ use crate::{
     Ev, Pane, SIDE, TabShared,
     apps::WebApp,
     downloads::{Download, State},
+    i18n::{self, t, tf},
     lists, omnibox, pages,
     platform::{self, Shortcut},
     profile::{self, Profile, Tile},
@@ -586,7 +587,7 @@ impl App {
             return;
         }
         self.quit_warned = Some(Instant::now());
-        self.notify("Ein Download läuft noch. Nochmal schließen bricht ihn ab", Act::Downloads);
+        self.notify(t("Ein Download läuft noch. Nochmal schließen bricht ihn ab"), Act::Downloads);
     }
 
     fn update_filters(&mut self, twitch: bool) {
@@ -758,7 +759,7 @@ impl App {
                 }
                 Err(e) => {
                     eprintln!("Tab: {e}");
-                    self.notify("Der Tab konnte nicht geöffnet werden", Act::None);
+                    self.notify(t("Der Tab konnte nicht geöffnet werden"), Act::None);
                 }
             }
         }
@@ -1375,7 +1376,7 @@ impl App {
                         let _ = view.reload();
                     }
                 } else {
-                    self.notify("Die Seite reagiert nicht · Neu laden", Act::Reload(id));
+                    self.notify(t("Die Seite reagiert nicht · Neu laden"), Act::Reload(id));
                 }
             }
             Ev::EngineLost => {
@@ -1386,23 +1387,23 @@ impl App {
                 self.quit = true;
             }
             Ev::PageText(text) if text.is_empty() => {
-                self.notify("Diese Seite lässt sich nicht auslesen", Act::None);
+                self.notify(t("Diese Seite lässt sich nicht auslesen"), Act::None);
             }
             Ev::PageText(text) => {
-                self.win.gift = Some(("text", format!("Seite aus meinem Browser:\n{text}\n\n")));
+                self.win.gift = Some(("text", format!("{}\n{text}\n\n", t("Seite aus meinem Browser:"))));
                 self.deliver();
             }
             Ev::Screenshot(Some(picture)) => {
                 self.win.gift = Some(("image", BASE64_STANDARD.encode(picture)));
-                self.notify("Bild wird an Claude übergeben …", Act::None);
+                self.notify(t("Bild wird an Claude übergeben …"), Act::None);
                 self.deliver();
             }
-            Ev::Screenshot(None) => self.notify("Das Bildschirmfoto hat nicht geklappt", Act::None),
+            Ev::Screenshot(None) => self.notify(t("Das Bildschirmfoto hat nicht geklappt"), Act::None),
             Ev::BlockedPage(id, url) => {
                 let query: String = url::form_urlencoded::byte_serialize(url.as_bytes()).collect();
                 self.navigate(id, pages::url(&format!("blocked?u={query}")));
             }
-            Ev::BlockedPopup(url) => self.notify("Pop-up blockiert · Trotzdem öffnen", Act::Open(url)),
+            Ev::BlockedPopup(url) => self.notify(t("Pop-up blockiert · Trotzdem öffnen"), Act::Open(url)),
             Ev::OpenTab { url, opener } => {
                 let background = self.tab(opener).is_some_and(|t| t.shared.take_background());
                 self.open_tab(url, Some(opener), background);
@@ -1443,7 +1444,7 @@ impl App {
             }
             Ev::DownloadState(id, state, note, resumable) => {
                 let text = match self.profile.downloads.update(id, state, note, resumable) {
-                    Some(d) if state == State::Done => Some(format!("{} ist fertig", d.name)),
+                    Some(d) if state == State::Done => Some(tf(t("{0} ist fertig"), &[&d.name])),
                     Some(d) if state == State::Failed => Some(format!("{}: {}", d.name, d.note)),
                     _ => None,
                 };
@@ -1511,7 +1512,7 @@ impl App {
                                 (tab.translated, tab.keep) = (None, None);
                             }
                         }
-                        self.notify(format!("{} konnte nicht geladen werden", translate::name(lang)), Act::None);
+                        self.notify(tf(t("{0} konnte nicht geladen werden"), &[&translate::name(lang)]), Act::None);
                     }
                 }
                 self.each(|app| app.refresh_translate_popup());
@@ -1521,7 +1522,7 @@ impl App {
             Ev::UpdateChecked(result) => {
                 self.update = match result {
                     Ok(Some(version)) => {
-                        self.notify(format!("Transit {version} ist bereit · Neu starten"), Act::Restart);
+                        self.notify(tf(t("Transit {0} ist bereit · Neu starten"), &[&version]), Act::Restart);
                         Update::Ready(version)
                     }
                     Ok(None) => Update::Current,
@@ -1540,7 +1541,7 @@ impl App {
                         eprintln!("Filter: {e}");
                         // In einer Stunde erneut versuchen statt sofort wieder.
                         self.profile.settings.updated_at = profile::now().saturating_sub(UPDATE_EVERY - 3600);
-                        self.notify("Filterlisten konnten nicht ganz aktualisiert werden", Act::None);
+                        self.notify(t("Filterlisten konnten nicht ganz aktualisiert werden"), Act::None);
                     }
                 }
                 self.profile.save_settings();
@@ -1757,7 +1758,7 @@ impl App {
         let proxy = self.proxy.clone();
         std::thread::spawn(move || {
             let home = std::env::current_exe().ok().and_then(|e| e.parent().map(std::path::Path::to_path_buf));
-            let result = home.ok_or_else(|| "kein Programmordner".to_string()).and_then(|h| update::prepare(&h));
+            let result = home.ok_or_else(|| t("kein Programmordner").to_string()).and_then(|h| update::prepare(&h));
             let _ = proxy.send_event(Ev::UpdateChecked(result));
         });
     }
@@ -1771,7 +1772,7 @@ impl App {
                 if default {
                     platform::choose_default();
                 } else {
-                    self.notify("Verknüpfungen erneuert", Act::None);
+                    self.notify(t("Verknüpfungen erneuert"), Act::None);
                 }
                 self.refresh_settings_pages();
             }
@@ -1781,7 +1782,7 @@ impl App {
             }
             Err(e) => {
                 eprintln!("Einrichten: {e}");
-                self.notify(format!("Einrichten hat nicht geklappt: {e}"), Act::None);
+                self.notify(tf(t("Einrichten hat nicht geklappt: {0}"), &[&e]), Act::None);
             }
         }
     }
@@ -1827,7 +1828,7 @@ impl App {
         }
         let web = self.active_tab().shared.url();
         if !web.starts_with("http") || pages::is_internal(&web) {
-            return self.notify("Hier gibt es keine Seite zum Übergeben", Act::None);
+            return self.notify(t("Hier gibt es keine Seite zum Übergeben"), Act::None);
         }
         let proxy = self.proxy.clone();
         let script = "(() => { const s = String(getSelection()).trim(); \
@@ -1872,14 +1873,14 @@ impl App {
             _ if ok => None,
             Some(("text", content)) => {
                 let copied = arboard::Clipboard::new().and_then(|mut c| c.set_text(content)).is_ok();
-                copied.then_some("Seite kopiert · Mit Strg+V bei Claude einfügen")
+                copied.then_some(t("Seite kopiert · Mit Strg+V bei Claude einfügen"))
             }
             _ => None,
         };
         if ok {
-            self.notify("An Claude übergeben · Jetzt Frage dazu stellen", Act::None);
+            self.notify(t("An Claude übergeben · Jetzt Frage dazu stellen"), Act::None);
         } else {
-            self.notify(text.unwrap_or("Claude hat das nicht angenommen. Bist du angemeldet?"), Act::None);
+            self.notify(text.unwrap_or(t("Claude hat das nicht angenommen. Bist du angemeldet?")), Act::None);
         }
         if let Some(view) = self.tab(SIDE).and_then(|t| t.view.as_ref()) {
             let _ = view.focus();
@@ -2038,9 +2039,9 @@ impl App {
             }
             Some("mini_failed") => {
                 let text = match message["why"].as_str() {
-                    Some("none") => "Hier läuft kein Video",
-                    Some("NotSupportedError") => "Der Mini-Player wird auf diesem PC nicht unterstützt",
-                    _ => "Dieses Video lässt keinen Mini-Player zu",
+                    Some("none") => t("Hier läuft kein Video"),
+                    Some("NotSupportedError") => t("Der Mini-Player wird auf diesem PC nicht unterstützt"),
+                    _ => t("Dieses Video lässt keinen Mini-Player zu"),
                 };
                 self.notify(text, Act::None);
             }
@@ -2201,7 +2202,7 @@ impl App {
             "bookmark_save" => {
                 let title = Some(text("title").trim().to_string()).filter(|t| !t.is_empty());
                 let Some(url) = omnibox::as_url(&text("url")) else {
-                    return self.notify("Das ist keine gültige Adresse", Act::None);
+                    return self.notify(t("Das ist keine gültige Adresse"), Act::None);
                 };
                 let title = title.unwrap_or_else(|| tab_title("", &url));
                 let key = match args["id"].as_u64() {
@@ -2308,9 +2309,9 @@ impl App {
                         let n = self.unload_all(Duration::ZERO, usize::MAX);
                         self.notify(
                             match n {
-                                0 => "Kein Tab, der sich entladen ließe".to_string(),
-                                1 => "1 Tab entladen".to_string(),
-                                n => format!("{n} Tabs entladen"),
+                                0 => t("Kein Tab, der sich entladen ließe").to_string(),
+                                1 => t("1 Tab entladen").to_string(),
+                                n => tf(t("{0} Tabs entladen"), &[&n]),
                             },
                             Act::None,
                         );
@@ -2363,7 +2364,7 @@ impl App {
             "settings" => self.send_settings(here),
             "tile_save" => {
                 let Some(url) = omnibox::as_url(&text("url")) else {
-                    return self.notify("Das ist keine gültige Adresse", Act::None);
+                    return self.notify(t("Das ist keine gültige Adresse"), Act::None);
                 };
                 let title = Some(text("title")).filter(|t| !t.is_empty()).unwrap_or_else(|| tab_title("", &url));
                 let tiles = &mut self.profile.tiles;
@@ -2391,7 +2392,7 @@ impl App {
                 if saved {
                     self.set("background", &json!("image"));
                 } else {
-                    self.notify("Das Bild konnte nicht übernommen werden", Act::None);
+                    self.notify(t("Das Bild konnte nicht übernommen werden"), Act::None);
                 }
             }
             "set" => self.set(&text("key"), &args["value"]),
@@ -2409,7 +2410,7 @@ impl App {
                 self.closed.clear();
                 let done = self.view().map(WebView::clear_all_browsing_data);
                 self.notify(
-                    if matches!(done, Some(Ok(()))) { "Browserdaten gelöscht" } else { "Löschen fehlgeschlagen" },
+                    if matches!(done, Some(Ok(()))) { t("Browserdaten gelöscht") } else { t("Löschen fehlgeschlagen") },
                     Act::None,
                 );
             }
@@ -2453,13 +2454,14 @@ impl App {
                 app.win.marks_dirty = true;
                 app.layout();
             }),
+            "language" => self.language_changed(),
             "translate" => self.shield_changed(),
             "updates" if value == true => self.check_update(),
             "preload" => {
                 self.win.warm = None;
                 self.shield_changed();
             }
-            "speed" => self.notify("Gilt ab dem nächsten Start von Transit", Act::None),
+            "speed" => self.notify(t("Gilt ab dem nächsten Start von Transit"), Act::None),
             "tracking" | "own_rules" => {
                 self.shield_changed();
                 let _ = self.jobs.send(Job::Rebuild);
@@ -2576,7 +2578,7 @@ impl App {
             items.insert(0, omnibox::Suggestion {
                 kind: "open",
                 title: text.clone(),
-                detail: "Öffnen".into(),
+                detail: t("Öffnen").into(),
                 go: go.clone(),
             });
         }
@@ -2789,24 +2791,24 @@ impl App {
         let age = profile::now().saturating_sub(s.updated_at);
         let when = match age {
             _ if s.updated_at == 0 => "Eingebauter Stand".to_string(),
-            0..120 => "Gerade aktualisiert".to_string(),
-            120..7200 => format!("Vor {} Minuten aktualisiert", age / 60),
-            7200..172_800 => format!("Vor {} Stunden aktualisiert", age / 3600),
-            _ => format!("Vor {} Tagen aktualisiert", age / 86_400),
+            0..120 => t("Gerade aktualisiert").to_string(),
+            120..7200 => tf(t("Vor {0} Minuten aktualisiert"), &[&(age / 60)]),
+            7200..172_800 => tf(t("Vor {0} Stunden aktualisiert"), &[&(age / 3600)]),
+            _ => tf(t("Vor {0} Tagen aktualisiert"), &[&(age / 86_400)]),
         };
         // Daran lässt sich ablesen, ob der Blocker in der Engine auf diesem PC läuft.
         let mode = match (platform::COUNTS_REQUESTS, self.engine_blocks) {
-            (true, true) => " · Schnellmodus aktiv",
-            (true, false) => " · Schnellmodus nicht aktiv",
+            (true, true) => t("· Schnellmodus aktiv"),
+            (true, false) => t("· Schnellmodus nicht aktiv"),
             _ => "",
         };
         let version = env!("CARGO_PKG_VERSION");
         let (news, ready) = match &self.update {
             Update::Unknown => (format!("Version {version}"), false),
-            Update::Checking => (format!("Version {version} · Suche läuft …"), false),
-            Update::Current => (format!("Version {version} ist aktuell"), false),
-            Update::Ready(new) => (format!("Version {new} ist geladen und startet beim nächsten Mal"), true),
-            Update::Failed => (format!("Version {version} · Suche hat nicht geklappt"), false),
+            Update::Checking => (tf(t("Version {0} · Suche läuft …"), &[&version]), false),
+            Update::Current => (tf(t("Version {0} ist aktuell"), &[&version]), false),
+            Update::Ready(new) => (tf(t("Version {0} ist geladen und startet beim nächsten Mal"), &[new]), true),
+            Update::Failed => (tf(t("Version {0} · Suche hat nicht geklappt"), &[&version]), false),
         };
         let always: Vec<_> = s.always_translate.iter().map(|l| (l, translate::name(l))).collect();
         let engines: Vec<_> = omnibox::ENGINES.iter().map(|e| (e.0, e.1)).collect();
@@ -2823,8 +2825,8 @@ impl App {
             "update_ready": ready,
             "always": always,
             "languages_mb": translate::stored(&Profile::default_dir()),
-            "filter_info": format!("{when} · Twitch-Skript {}{mode}", self.shield.twitch_version()),
-            "about": format!("Transit {} · Freie Software unter GPL-3.0", env!("CARGO_PKG_VERSION")),
+            "filter_info": format!("{when} · {} {mode}", tf(t("Twitch-Skript {0}"), &[&self.shield.twitch_version()])).trim_end(),
+            "about": tf(t("Transit {0} · Freie Software unter GPL-3.0"), &[&env!("CARGO_PKG_VERSION")]),
         });
         self.show(id, &format!("window.transit&&transit.settings&&transit.settings({data})"));
     }
@@ -2833,6 +2835,29 @@ impl App {
         for tab in self.all_tabs().filter(|t| pages::is_page(&t.shared.url(), "settings")) {
             self.send_settings(tab.id);
         }
+    }
+
+    /// Alles, was Transit selbst anzeigt, erscheint in der neuen Sprache neu.
+    fn language_changed(&mut self) {
+        i18n::set(&self.profile.settings.language, platform::system_german());
+        self.spare = None;
+        self.each(|app| {
+            app.hide_popup();
+            app.win.popup = None;
+            app.win.popup_ready = false;
+            (app.win.bar_ready, app.win.marks_dirty) = (false, true);
+            let _ = app.win.bar.reload();
+            for tab in &mut app.win.tabs {
+                let url = tab.address();
+                if pages::is_internal(&url) {
+                    tab.title = tab_title("", &url);
+                    if let Some(view) = &tab.view {
+                        let _ = view.reload();
+                    }
+                }
+            }
+            app.win.dirty = true;
+        });
     }
 
     fn refresh_home_pages(&self) {
@@ -3054,15 +3079,15 @@ fn tab_title(title: &str, url: &str) -> String {
     if !title.is_empty() && !title.starts_with(pages::SCHEME) {
         title.into()
     } else if pages::is_page(url, "settings") {
-        "Einstellungen".into()
+        t("Einstellungen").into()
     } else if pages::is_page(url, "history") {
-        "Verlauf".into()
+        t("Verlauf").into()
     } else if pages::is_page(url, "bookmarks") {
-        "Lesezeichen".into()
+        t("Lesezeichen").into()
     } else if pages::is_page(url, "error") {
-        "Nicht erreichbar".into()
+        t("Nicht erreichbar").into()
     } else if pages::is_internal(url) {
-        "Neuer Tab".into()
+        t("Neuer Tab").into()
     } else {
         site_of(url).unwrap_or_else(|| url.into())
     }

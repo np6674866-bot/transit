@@ -5,6 +5,7 @@ mod address;
 mod app;
 mod apps;
 mod downloads;
+mod i18n;
 mod lists;
 mod omnibox;
 mod pages;
@@ -183,6 +184,7 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let flag = |name: &str| args.iter().any(|a| a == name);
     let dir = profile::Profile::default_dir();
+    i18n::set(&profile::saved_language(&dir), platform::system_german());
     if flag("--entfernen") {
         return platform::uninstall(&dir);
     }
@@ -202,8 +204,7 @@ fn main() {
         Err(e) => {
             eprintln!("Start fehlgeschlagen: {e}");
             platform::show_error(
-                "Transit konnte nicht starten. Läuft vielleicht noch die alte Version (Russet) oder ein zweites \
-                 Transit? Bitte alle Fenster schließen und noch einmal versuchen.",
+                i18n::t("Transit konnte nicht starten. Läuft vielleicht noch die alte Version (Russet) oder ein zweites Transit? Bitte alle Fenster schließen und noch einmal versuchen."),
             );
             std::process::exit(1);
         }

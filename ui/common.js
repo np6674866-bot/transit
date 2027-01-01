@@ -1,4 +1,16 @@
 'use strict';
+// Übersetzt einen Text der Oberfläche; {0}, {1} … sind Lücken. `LANG` kommt aus lang.js.
+const T = (text, ...parts) => (window.LANG?.[text] ?? text).replace(/\{(\d)\}/g, (_, i) => parts[i]);
+const keyName = key => (window.LANG ? key.replace('Strg', 'Ctrl').replace('Umschalt', 'Shift') : key);
+const LOCALE = window.LANG ? 'en-GB' : 'de';
+if (window.LANG) {
+  document.documentElement.lang = 'en';
+  const walk = document.createTreeWalker(document.documentElement, 5);
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+    if (n.nodeType === 3) { const t = n.nodeValue.replace(/\s+/g, ' ').trim(); if (t && LANG[t] && !n.parentElement?.closest('[translate=no]')) n.nodeValue = n.nodeValue.replace(/\S[\s\S]*\S|\S/, () => LANG[t]); }
+    else for (const a of ['title', 'placeholder', 'aria-label']) { const t = n.getAttribute(a); if (t && LANG[t]) n.setAttribute(a, LANG[t]); }
+  }
+}
 const $ = sel => document.querySelector(sel);
 const send = (cmd, data = {}) => window.ipc.postMessage(JSON.stringify({ cmd, ...data }));
 const el = (tag, props = {}, ...children) => {

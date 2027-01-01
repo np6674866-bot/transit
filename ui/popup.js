@@ -11,25 +11,27 @@ const row = (iconName, label, props, ...rest) =>
 
 // --- Downloads -------------------------------------------------------------------
 const files = new Map();
-const size = n => n >= 1e9 ? (n / 1e9).toFixed(1).replace('.', ',') + ' GB' : n >= 1e6 ? (n / 1e6).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(n / 1e3)) + ' KB';
+const comma = n => n.toLocaleString(LOCALE, { minimumFractionDigits: 1, maximumFractionDigits: 1, useGrouping: false });
+const size = n => n >= 1e9 ? comma(n / 1e9) + ' GB' : n >= 1e6 ? comma(n / 1e6) + ' MB' : Math.max(1, Math.round(n / 1e3)) + ' KB';
+const part = d => (d.total ? T('{0} von {1}', size(d.received), size(d.total)) : size(d.received));
 const when = at => {
   const day = new Date(at * 1000), today = new Date();
   return day.toDateString() === today.toDateString()
-    ? day.toLocaleTimeString('de', { hour: '2-digit', minute: '2-digit' })
-    : day.toLocaleDateString('de', { day: 'numeric', month: 'short' });
+    ? day.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' })
+    : day.toLocaleDateString(LOCALE, { day: 'numeric', month: 'short' });
 };
 // Zeilen bleiben bestehen und ändern nur ihren Text, damit ein Klick nicht ins Leere geht.
 const fileRow = id => {
   const act = action => e => { e.stopPropagation(); send('download', { file: id, action }); };
   const name = el('b'), info = el('small'), bar = el('i');
   const tool = (iconName, title, action) => el('button', { className: 'mini', title, ariaLabel: title, onclick: act(action) }, icon(iconName));
-  const reveal = tool('folder', 'Im Ordner zeigen', 'reveal');
-  const pause = tool('pause', 'Anhalten', 'pause');
-  const resume = tool('play', 'Fortsetzen', 'resume');
-  const retry = tool('reload', 'Noch einmal laden', 'retry');
-  const cancel = tool('close', 'Abbrechen', 'cancel');
-  const remove = tool('close', 'Aus der Liste entfernen', 'remove');
-  const check = el('button', { className: 'check', textContent: 'Prüfen', title: 'Windows wartet auf deine Entscheidung zu dieser Datei', onclick: act('check') });
+  const reveal = tool('folder', T('Im Ordner zeigen'), 'reveal');
+  const pause = tool('pause', T('Anhalten'), 'pause');
+  const resume = tool('play', T('Fortsetzen'), 'resume');
+  const retry = tool('reload', T('Noch einmal laden'), 'retry');
+  const cancel = tool('close', T('Abbrechen'), 'cancel');
+  const remove = tool('close', T('Aus der Liste entfernen'), 'remove');
+  const check = el('button', { className: 'check', textContent: T('Prüfen'), title: T('Windows wartet auf deine Entscheidung zu dieser Datei'), onclick: act('check') });
   const node = el('div', { className: 'file' }, icon('file'), el('div', {}, name, info, bar), check, pause, resume, retry, reveal, cancel, remove);
   let speed = null;
   node.update = d => {
@@ -38,7 +40,7 @@ const fileRow = id => {
     node.classList.toggle('ready', ready);
     node.classList.toggle('bad', d.state === 'failed');
     node.onclick = ready ? act('open') : null;
-    node.title = ready ? 'Öffnen' : '';
+    node.title = ready ? T('Öffnen') : '';
     bar.hidden = !active && !paused;
     pause.hidden = !(active && d.pausable);
     resume.hidden = !d.resumable;
@@ -52,9 +54,9 @@ const fileRow = id => {
       else if (now - speed.at > 900) speed = { at: now, bytes: d.received, rate: (d.received - speed.bytes) / (now - speed.at) * 1000 };
     }
     info.textContent = active
-      ? `${size(d.received)}${d.total ? ' von ' + size(d.total) : ''}${speed?.rate > 1000 ? ' · ' + size(speed.rate) + '/s' : ''}`
-      : paused ? `Angehalten · ${size(d.received)}${d.total ? ' von ' + size(d.total) : ''}`
-      : [d.gone ? 'Datei verschoben oder gelöscht' : d.note || size(d.received), d.site, when(d.at)].filter(Boolean).join(' · ');
+      ? `${part(d)}${speed?.rate > 1000 ? ' · ' + size(speed.rate) + '/s' : ''}`
+      : paused ? `${T('Angehalten')} · ${part(d)}`
+      : [d.gone ? T('Datei verschoben oder gelöscht') : d.note || size(d.received), d.site, when(d.at)].filter(Boolean).join(' · ');
   };
   return node;
 };
@@ -76,54 +78,54 @@ window.transit = {
   pick(index) { [...box.children].forEach((n, i) => n.classList.toggle('on', i === index)); },
   menu(memory, app, split, windows) {
     const item = (iconName, label, cmd, key = '') =>
-      row(iconName, label, { onclick: () => send('menu', { action: cmd }) }, el('kbd', { textContent: key }));
+      row(iconName, label, { onclick: () => send('menu', { action: cmd }) }, el('kbd', { textContent: keyName(key) }));
     box.replaceChildren(
-      item('plus', 'Neuer Tab', 'new_tab', 'Strg+T'),
-      item('window', 'Neues Fenster', 'new_window', 'Strg+N'),
-      item('mask', 'Neuer privater Tab', 'private', 'Strg+Umschalt+N'),
-      item('reload', 'Tab wieder öffnen', 'reopen', 'Strg+Umschalt+T'),
-      item('search', 'Tabs durchsuchen', 'find', 'Strg+Umschalt+A'),
-      ...(windows ? [item('window', 'Alle Fenster zusammenführen', 'gather')] : []),
-      item('split', split ? 'Geteilte Ansicht aus' : 'Geteilte Ansicht', 'split', 'Strg+Umschalt+S'),
+      item('plus', T('Neuer Tab'), 'new_tab', 'Strg+T'),
+      item('window', T('Neues Fenster'), 'new_window', 'Strg+N'),
+      item('mask', T('Neuer privater Tab'), 'private', 'Strg+Umschalt+N'),
+      item('reload', T('Tab wieder öffnen'), 'reopen', 'Strg+Umschalt+T'),
+      item('search', T('Tabs durchsuchen'), 'find', 'Strg+Umschalt+A'),
+      ...(windows ? [item('window', T('Alle Fenster zusammenführen'), 'gather')] : []),
+      item('split', split ? T('Geteilte Ansicht aus') : T('Geteilte Ansicht'), 'split', 'Strg+Umschalt+S'),
       el('hr'),
       item('spark', 'Claude', 'claude', 'Strg+E'),
-      item('max', 'Vollbild', 'fullscreen', 'F11'),
-      item('print', 'Drucken', 'print', 'Strg+P'),
-      item('download', 'Downloads', 'downloads', 'Strg+J'),
-      item('clock', 'Verlauf', 'history', 'Strg+H'),
-      item('star', 'Lesezeichen', 'bookmarks', 'Strg+Umschalt+O'),
-      item('translate', 'Seite übersetzen', 'translate'),
-      ...(app ? [item('app', 'Als App ablegen …', 'app')] : []),
-      item('broom', 'Speicher freigeben', 'free', memory ? `${memory} MB` : ''),
+      item('max', T('Vollbild'), 'fullscreen', 'F11'),
+      item('print', T('Drucken'), 'print', 'Strg+P'),
+      item('download', T('Downloads'), 'downloads', 'Strg+J'),
+      item('clock', T('Verlauf'), 'history', 'Strg+H'),
+      item('star', T('Lesezeichen'), 'bookmarks', 'Strg+Umschalt+O'),
+      item('translate', T('Seite übersetzen'), 'translate'),
+      ...(app ? [item('app', T('Als App installieren …'), 'app')] : []),
+      item('broom', T('Speicher freigeben'), 'free', memory ? `${memory} MB` : ''),
       el('hr'),
-      item('gear', 'Einstellungen', 'settings', 'Strg+,'),
-      item('close', 'Beenden', 'quit'),
+      item('gear', T('Einstellungen'), 'settings', 'Strg+,'),
+      item('close', T('Beenden'), 'quit'),
     );
     done();
   },
   appMenu(name) {
     const item = (iconName, label, cmd, key = '') =>
-      row(iconName, label, { onclick: () => send('menu', { action: cmd }) }, el('kbd', { textContent: key }));
+      row(iconName, label, { onclick: () => send('menu', { action: cmd }) }, el('kbd', { textContent: keyName(key) }));
     box.replaceChildren(
-      item('out', 'Im Browser öffnen', 'app_browser'),
-      item('max', 'Vollbild', 'fullscreen', 'F11'),
-      item('print', 'Drucken', 'print', 'Strg+P'),
+      item('out', T('Im Browser öffnen'), 'app_browser'),
+      item('max', T('Vollbild'), 'fullscreen', 'F11'),
+      item('print', T('Drucken'), 'print', 'Strg+P'),
       el('hr'),
-      item('trash', `${name} entfernen`, 'app_drop'),
+      item('trash', T('{0} entfernen', name), 'app_drop'),
     );
     done();
   },
   // Erst ohne Angaben, dann mit dem, was die Website über sich verrät.
   app(draft) {
     if (!draft) send('app_ask');
-    const name = el('input', { type: 'text', value: draft?.name ?? '', maxLength: 60, ariaLabel: 'Name', disabled: !draft });
+    const name = el('input', { type: 'text', value: draft?.name ?? '', maxLength: 60, ariaLabel: T('Name'), disabled: !draft });
     const face = el('canvas', { width: 256, height: 256, className: 'face' });
-    const add = el('button', { className: 'main', textContent: 'Ablegen', disabled: true });
+    const add = el('button', { className: 'main', textContent: T('Installieren'), disabled: true });
     box.replaceChildren(el('div', { className: 'form' },
-      el('h1', { textContent: 'Als App ablegen' }),
+      el('h1', { textContent: T('Als App installieren') }),
       el('div', { className: 'app' }, face, name),
-      el('p', { textContent: 'Öffnet sich danach in einem eigenen Fenster, mit Symbol im Startmenü und auf dem Desktop. Transit wird dafür fest installiert.' }),
-      el('div', { className: 'buttons' }, el('button', { className: 'plain', textContent: 'Abbrechen', onclick: () => send('popup_hide') }), add)));
+      el('p', { textContent: T('Öffnet sich danach in einem eigenen Fenster, mit Symbol im Startmenü und auf dem Desktop. Transit wird dafür fest installiert.') }),
+      el('div', { className: 'buttons' }, el('button', { className: 'plain', textContent: T('Abbrechen'), onclick: () => send('popup_hide') }), add)));
     done();
     if (!draft) return;
     const paint = async size => {
@@ -159,10 +161,10 @@ window.transit = {
       files.clear();
       box.replaceChildren(
         el('div', { className: 'files' }),
-        el('p', { className: 'empty', textContent: 'Noch keine Downloads' }),
+        el('p', { className: 'empty', textContent: T('Noch keine Downloads') }),
         el('div', { className: 'foot' },
-          el('button', { textContent: 'Ordner öffnen', onclick: () => send('download', { action: 'folder' }) }),
-          el('button', { className: 'wipe', textContent: 'Liste leeren', onclick: () => send('download', { action: 'clear' }) })),
+          el('button', { textContent: T('Ordner öffnen'), onclick: () => send('download', { action: 'folder' }) }),
+          el('button', { className: 'wipe', textContent: T('Liste leeren'), onclick: () => send('download', { action: 'clear' }) })),
       );
     }
     const shelf = box.querySelector('.files');
@@ -182,21 +184,21 @@ window.transit = {
     const item = (iconName, label, action, shown = true) => (shown
       ? [row(iconName, label, { onclick: () => send('tab_action', { id: t.id, action }) })] : []);
     box.replaceChildren(
-      ...item('reload', 'Neu laden', 'reload', t.web),
-      ...item('copy', 'Duplizieren', 'duplicate'),
-      ...(t.beside ? item('split', 'Wieder einzeln zeigen', 'unsplit') : item('split', t.on ? 'Zweite Seite daneben öffnen' : 'Neben der offenen Seite zeigen', 'split')),
-      ...item('window', 'In neues Fenster', 'window', t.others),
-      ...t.windows.flatMap(([no, title]) => item('out', `Zu „${title.slice(0, 22)}${title.length > 22 ? '…' : ''}“`, `to:${no}`)),
-      ...item(t.muted ? 'sound' : 'silent', t.muted ? 'Ton an' : 'Stummschalten', 'mute', t.web),
+      ...item('reload', T('Neu laden'), 'reload', t.web),
+      ...item('copy', T('Duplizieren'), 'duplicate'),
+      ...(t.beside ? item('split', T('Wieder einzeln zeigen'), 'unsplit') : item('split', t.on ? T('Zweite Seite daneben öffnen') : T('Neben der offenen Seite zeigen'), 'split')),
+      ...item('window', T('In neues Fenster'), 'window', t.others),
+      ...t.windows.flatMap(([no, title]) => item('out', T('Zu „{0}“', title.slice(0, 22) + (title.length > 22 ? T('…') : '')), `to:${no}`)),
+      ...item(t.muted ? 'sound' : 'silent', t.muted ? T('Ton an') : T('Stummschalten'), 'mute', t.web),
       el('hr'),
-      ...item('close', 'Schließen', 'close'),
-      ...item('close', 'Andere schließen', 'others', t.others),
-      ...item('close', 'Rechts davon schließen', 'right', t.right),
+      ...item('close', T('Schließen'), 'close'),
+      ...item('close', T('Andere schließen'), 'others', t.others),
+      ...item('close', T('Rechts davon schließen'), 'right', t.right),
     );
     done();
   },
   find(tabs) {
-    const input = el('input', { type: 'text', placeholder: 'Offene Tabs durchsuchen', spellcheck: false, ariaLabel: 'Offene Tabs durchsuchen' });
+    const input = el('input', { type: 'text', placeholder: T('Offene Tabs durchsuchen'), spellcheck: false, ariaLabel: T('Offene Tabs durchsuchen') });
     const results = el('div', { className: 'results' });
     let shown = [], at = 0;
     const mark = () => { [...results.children].forEach((n, i) => n.classList.toggle('on', i === at)); results.children[at]?.scrollIntoView({ block: 'nearest' }); };
@@ -211,7 +213,7 @@ window.transit = {
         if (t.asleep) line.style.opacity = '.6';
         return line;
       }));
-      if (!shown.length) results.append(el('p', { className: 'empty', textContent: 'Kein Tab passt dazu' }));
+      if (!shown.length) results.append(el('p', { className: 'empty', textContent: T('Kein Tab passt dazu') }));
       mark();
       done();
     };
@@ -236,16 +238,16 @@ window.transit = {
       line.onauxclick = e => { if (e.button === 1) send('go', { text: m.url, new_tab: true }); };
       if (m.icon) { const old = line.firstChild, img = el('img', { src: m.icon, alt: '' }); img.onerror = () => img.replaceWith(old); old.replaceWith(img); }
       return line;
-    }) : [el('p', { className: 'empty', textContent: 'Dieser Ordner ist leer' })])));
+    }) : [el('p', { className: 'empty', textContent: T('Dieser Ordner ist leer') })])));
     done();
   },
   bookmark({ mark, folders, tile }) {
-    const title = el('input', { type: 'text', value: mark.title, maxLength: 120, ariaLabel: 'Name' });
+    const title = el('input', { type: 'text', value: mark.title, maxLength: 120, ariaLabel: T('Name') });
     const NEW = '\n';
-    const folder = el('select', { ariaLabel: 'Ordner' }, el('option', { value: '', textContent: 'Lesezeichenleiste' }),
-      ...folders.map(f => el('option', { value: f, textContent: f })), el('option', { value: NEW, textContent: 'Neuer Ordner …' }));
+    const folder = el('select', { ariaLabel: T('Ordner') }, el('option', { value: '', textContent: T('Lesezeichenleiste') }),
+      ...folders.map(f => el('option', { value: f, textContent: f })), el('option', { value: NEW, textContent: T('Neuer Ordner …') }));
     folder.value = mark.folder;
-    const fresh = el('input', { type: 'text', placeholder: 'Name des Ordners', maxLength: 60, hidden: true, ariaLabel: 'Name des neuen Ordners' });
+    const fresh = el('input', { type: 'text', placeholder: T('Name des Ordners'), maxLength: 60, hidden: true, ariaLabel: T('Name des neuen Ordners') });
     const home = el('input', { type: 'checkbox', checked: tile });
     const save = () => send('bookmark_save', { id: mark.id, title: title.value, url: mark.url, tile: home.checked,
       folder: folder.value === NEW ? fresh.value : folder.value });
@@ -254,46 +256,46 @@ window.transit = {
     fresh.onchange = () => { if (fresh.value.trim()) save(); };
     title.onkeydown = fresh.onkeydown = e => { if (e.key === 'Enter') { save(); send('popup_hide'); } };
     box.replaceChildren(el('div', { className: 'form' },
-      el('h1', { textContent: 'Lesezeichen' }),
-      el('label', {}, 'Name', title), el('label', {}, 'Ordner', folder), fresh,
-      el('label', { className: 'switch' }, 'Auch auf die Startseite', home),
+      el('h1', { textContent: T('Lesezeichen') }),
+      el('label', {}, T('Name'), title), el('label', {}, T('Ordner'), folder), fresh,
+      el('label', { className: 'switch' }, T('Auch auf die Startseite'), home),
       el('div', { className: 'buttons' },
-        el('button', { className: 'plain', textContent: 'Entfernen', onclick: () => send('bookmark_remove', { id: mark.id }) }),
-        el('button', { className: 'main', textContent: 'Fertig', onclick: () => { save(); send('popup_hide'); } }))));
+        el('button', { className: 'plain', textContent: T('Entfernen'), onclick: () => send('bookmark_remove', { id: mark.id }) }),
+        el('button', { className: 'main', textContent: T('Fertig'), onclick: () => { save(); send('popup_hide'); } }))));
     done();
     title.select();
   },
   translate(t) {
-    const from = el('select', { ariaLabel: 'Sprache der Seite', disabled: t.loading !== null }, ...(t.lang ? [] : [el('option', { value: '', textContent: 'Sprache wählen' })]),
+    const from = el('select', { ariaLabel: T('Sprache der Seite'), disabled: t.loading !== null }, ...(t.lang ? [] : [el('option', { value: '', textContent: T('Sprache wählen') })]),
       ...t.languages.map(([value, textContent]) => el('option', { value, textContent })));
     from.value = t.lang ?? '';
     const always = el('input', { type: 'checkbox', checked: t.always, disabled: !t.lang });
     always.onchange = () => send('translate_always', { lang: from.value, on: always.checked });
-    const start = el('button', { className: 'main', textContent: 'Auf Deutsch übersetzen', disabled: !t.lang, onclick: () => send('translate', { lang: from.value, on: true }) });
+    const start = el('button', { className: 'main', textContent: T('Auf Deutsch übersetzen'), disabled: !t.lang, onclick: () => send('translate', { lang: from.value, on: true }) });
     from.onchange = () => { always.disabled = start.disabled = !from.value; always.checked = false; };
-    const note = el('p', { textContent: 'Übersetzt wird auf deinem PC. Der Text wird nicht verschickt.' });
-    if (!t.ready) note.append(' Beim ersten Mal lädt Transit dafür einmalig ein Sprachpaket (je nach Sprache 25 bis 80 MB).');
-    const wait = el('div', { className: 'wait' }, `Sprachpaket wird geladen … ${Math.round((t.loading ?? 0) * 100)} %`, el('i'));
+    const note = el('p', { textContent: T('Übersetzt wird auf deinem PC. Der Text wird nicht verschickt.') });
+    if (!t.ready) note.append(' ' + T('Beim ersten Mal lädt Transit dafür einmalig ein Sprachpaket (je nach Sprache 25 bis 80 MB).'));
+    const wait = el('div', { className: 'wait' }, T('Sprachpaket wird geladen … {0} %', Math.round((t.loading ?? 0) * 100)), el('i'));
     wait.lastChild.style.setProperty('--done', t.loading ?? 0);
     box.replaceChildren(el('div', { className: 'form' },
-      el('h1', { textContent: 'Seite übersetzen' }), el('label', {}, 'Aus dem', from),
-      el('label', { className: 'switch' }, 'Diese Sprache immer übersetzen', always),
+      el('h1', { textContent: T('Seite übersetzen') }), el('label', {}, T('Aus dem'), from),
+      el('label', { className: 'switch' }, T('Diese Sprache immer übersetzen'), always),
       t.loading === null ? note : wait,
       el('div', { className: 'buttons' }, el('span'), t.loading === null ? start
-        : el('button', { className: 'plain', textContent: 'Im Hintergrund weiter', onclick: () => send('popup_hide') }))));
+        : el('button', { className: 'plain', textContent: T('Im Hintergrund weiter'), onclick: () => send('popup_hide') }))));
     done();
   },
   shield(s) {
     const toggle = el('input', { type: 'checkbox', checked: s.on, disabled: !s.site || !s.master });
     toggle.onchange = () => send('site_shield', { on: toggle.checked });
-    const lead = !s.site ? 'Auf dieser Seite gibt es nichts zu blockieren.'
-      : !s.master ? 'Der Werbeblocker ist in den Einstellungen ausgeschaltet.' : '';
+    const lead = !s.site ? T('Auf dieser Seite gibt es nichts zu blockieren.')
+      : !s.master ? T('Der Werbeblocker ist in den Einstellungen ausgeschaltet.') : '';
     const text = el('p', { textContent: lead });
-    if (!lead && s.count !== null) text.append(el('b', { textContent: s.count }), s.count === 1 ? ' Anfrage blockiert' : ' Anfragen blockiert');
-    else if (!lead) text.textContent = s.on ? 'Werbung und Tracker werden blockiert.' : 'Hier wird nichts blockiert.';
+    if (!lead && s.count !== null) text.append(el('b', { textContent: s.count }), s.count === 1 ? ' ' + T('Anfrage blockiert') : ' ' + T('Anfragen blockiert'));
+    else if (!lead) text.textContent = s.on ? T('Werbung und Tracker werden blockiert.') : T('Hier wird nichts blockiert.');
     box.replaceChildren(el('div', { className: 'shield' },
-      el('h1', { textContent: s.site || 'Werbeblocker' }), text,
-      el('label', { className: 'switch' }, 'Auf dieser Seite blockieren', toggle)));
+      el('h1', { textContent: s.site || T('Werbeblocker') }), text,
+      el('label', { className: 'switch' }, T('Auf dieser Seite blockieren'), toggle)));
     done();
   },
 };

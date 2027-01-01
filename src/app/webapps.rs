@@ -73,7 +73,7 @@ impl App {
             Ok(links) => app.links = links,
             Err(e) => {
                 eprintln!("App: {e}");
-                return self.notify("Die App konnte nicht angelegt werden", Act::None);
+                return self.notify(t("Die App konnte nicht angelegt werden"), Act::None);
             }
         }
         let id = app.id.clone();

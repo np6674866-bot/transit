@@ -6,7 +6,7 @@ Add-Type 'using System; using System.Runtime.InteropServices; public static clas
 $exe = (Resolve-Path "$Ordner\transit.exe").Path
 $env:TRANSIT_PROFILE = "$PWD\profil"; $env:TRANSIT_PROTOKOLL = '1'
 New-Item -ItemType Directory -Force profil | Out-Null
-'{"updates":false,"translate":false}' | Set-Content -Encoding ascii profil\settings.json
+'{"language":"de","updates":false,"translate":false}' | Set-Content -Encoding ascii profil\settings.json
 '{"tabs":["http://localhost:8123/english.html","http://localhost:8123/video.html","http://localhost:8123/"],"active":0,"window":[980,640,false],"split":[0,1,0.5]}' | Set-Content -Encoding ascii profil\session.json
 $server = Start-Process python -ArgumentList '-m', 'http.server', '8123', '--bind', '127.0.0.1', '--directory', "`"$PSScriptRoot`"" -PassThru -WindowStyle Hidden
 $fehler = @()

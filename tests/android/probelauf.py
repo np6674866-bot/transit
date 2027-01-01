@@ -115,7 +115,7 @@ def ende():
 
 def ablauf():
     print(adb('install', '-r', '-g', sys.argv[1], t=300).strip())
-    adb('shell', 'pm', 'clear', APP)
+    adb('shell', 'pm', 'clear', APP); adb('shell', 'cmd', 'locale', 'set-app-locales', APP, '--locales', 'de-DE')
     print('WebView:', re.findall(r'Current WebView package.*', adb('shell', 'dumpsys', 'webviewupdate'))[:1])
     adb('shell', 'settings', 'put', 'secure', 'immersive_mode_confirmations', 'confirmed')
     adb('shell', 'settings', 'put', 'global', 'hide_error_dialogs', '1')     # der Emulator selbst hängt manchmal
@@ -202,7 +202,7 @@ def dienst(): return 'isForeground=true' in adb('shell', 'dumpsys', 'activity', 
 def vorne(): return any(APP in l for l in adb('shell', 'dumpsys', 'activity', 'activities').splitlines() if 'ResumedActivity' in l)
 
 def vorbereiten():
-    print(adb('install', '-r', '-g', sys.argv[1], t=300).strip()); adb('shell', 'pm', 'clear', APP)
+    print(adb('install', '-r', '-g', sys.argv[1], t=300).strip()); adb('shell', 'pm', 'clear', APP); adb('shell', 'cmd', 'locale', 'set-app-locales', APP, '--locales', 'de-DE')
     print('WebView:', re.findall(r'Current WebView package.*', adb('shell', 'dumpsys', 'webviewupdate'))[:1])
     adb('shell', 'settings', 'put', 'global', 'hide_error_dialogs', '1'); adb('shell', 'settings', 'put', 'secure', 'immersive_mode_confirmations', 'confirmed')
     adb('logcat', '-c'); time.sleep(15)

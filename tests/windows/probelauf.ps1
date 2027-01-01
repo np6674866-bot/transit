@@ -17,7 +17,7 @@ public static class Fenster {
 $exe = (Resolve-Path "$Ordner\transit.exe").Path
 $env:TRANSIT_PROFILE = "$PWD\profil"
 New-Item -ItemType Directory -Force profil | Out-Null
-'{"always_translate":["en"],"translate":true,"updates":false,"shield":true}' | Set-Content -Encoding ascii profil\settings.json
+'{"always_translate":["en"],"translate":true,"language":"de","updates":false,"shield":true}' | Set-Content -Encoding ascii profil\settings.json
 $fehler = @()
 function Lebt($wann) { if ($p.HasExited) { throw "$wann`: Transit hat sich beendet ($('0x{0:X8}' -f $p.ExitCode))" } }
 

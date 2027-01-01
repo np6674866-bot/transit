@@ -4,7 +4,7 @@ use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use serde::Serialize;
 use url::{Host, Url};
 
-use crate::{pages, profile::{Profile, now}};
+use crate::{i18n::{t, tf}, pages, profile::{Profile, now}};
 
 /// Kennung, Anzeigename, Such-Adresse.
 pub const ENGINES: &[(&str, &str, &str)] = &[
@@ -150,18 +150,18 @@ pub fn suggest(input: &str, profile: &Profile) -> Vec<Suggestion> {
     let engine = &profile.settings.search_engine;
     let engine_name = ENGINES.iter().find(|e| e.0 == engine.as_str()).unwrap_or(&ENGINES[0]).1;
     let first = match as_url(text) {
-        Some(url) => Suggestion { kind: "open", title: text.into(), detail: "Öffnen".into(), go: url },
+        Some(url) => Suggestion { kind: "open", title: text.into(), detail: t("Öffnen").into(), go: url },
         None => Suggestion {
             kind: "search",
             title: text.into(),
-            detail: format!("Mit {engine_name} suchen"),
+            detail: tf(t("Mit {0} suchen"), &[&engine_name]),
             go: search_url(text, engine),
         },
     };
     let special = keyword(text).map(|(name, go)| Suggestion {
         kind: "search",
         title: text.split_once(char::is_whitespace).map_or("", |p| p.1).trim().into(),
-        detail: format!("Auf {name} suchen"),
+        detail: tf(t("Auf {0} suchen"), &[&name]),
         go,
     });
 

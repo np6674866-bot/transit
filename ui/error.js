@@ -7,14 +7,14 @@ let host = target;
 try { host = new URL(target).host; } catch { /* dann eben die ganze Adresse */ }
 
 const CAUSES = {
-  offline: ['Du bist offline', ['Prüf WLAN oder Netzwerkkabel.', 'Sobald die Verbindung wieder da ist, lädt die Seite von selbst.']],
-  dns: ['Diese Adresse gibt es nicht', ['Prüf, ob sie richtig geschrieben ist.', 'Stimmt sie, hilft oft ein paar Minuten warten.', 'Gehen andere Seiten auch nicht, liegt es an deiner Internetverbindung.']],
-  timeout: ['Die Seite antwortet nicht', ['Der Server ist überlastet oder gerade nicht erreichbar.', 'Versuch es in ein paar Minuten noch einmal.']],
-  tls: ['Keine sichere Verbindung möglich', ['Der Server bietet keine gültige Verschlüsselung an.']],
-  connect: ['Die Seite ist nicht erreichbar', ['Der Server nimmt gerade keine Verbindung an.', 'Versuch es in ein paar Minuten noch einmal.', 'Eine Firewall oder ein VPN kann die Verbindung verhindern.']],
+  offline: [T('Du bist offline'), [T('Prüf WLAN oder Netzwerkkabel.'), T('Sobald die Verbindung wieder da ist, lädt die Seite von selbst.')]],
+  dns: [T('Diese Adresse gibt es nicht'), [T('Prüf, ob sie richtig geschrieben ist.'), T('Stimmt sie, hilft oft ein paar Minuten warten.'), T('Gehen andere Seiten auch nicht, liegt es an deiner Internetverbindung.')]],
+  timeout: [T('Die Seite antwortet nicht'), [T('Der Server ist überlastet oder gerade nicht erreichbar.'), T('Versuch es in ein paar Minuten noch einmal.')]],
+  tls: [T('Keine sichere Verbindung möglich'), [T('Der Server bietet keine gültige Verschlüsselung an.')]],
+  connect: [T('Die Seite ist nicht erreichbar'), [T('Der Server nimmt gerade keine Verbindung an.'), T('Versuch es in ein paar Minuten noch einmal.'), T('Eine Firewall oder ein VPN kann die Verbindung verhindern.')]],
 };
 const [title, tips] = CAUSES[navigator.onLine ? query.get('c') : 'offline'] ?? CAUSES.connect;
-if (upgraded && navigator.onLine) tips.unshift('Transit hat die Seite verschlüsselt (HTTPS) geöffnet. Manche alten Seiten können das nicht.');
+if (upgraded && navigator.onLine) tips.unshift(T('Transit hat die Seite verschlüsselt (HTTPS) geöffnet. Manche alten Seiten können das nicht.'));
 $('h1').textContent = title;
 $('#where').textContent = host;
 $('ul').append(...tips.map(textContent => el('li', { textContent })));

@@ -50,7 +50,7 @@ use windows::{
     core::{HSTRING, Interface, PCWSTR, PWSTR, w},
 };
 
-use crate::{Ev, apps::{WebApp, icon_file}};
+use crate::{Ev, apps::{WebApp, icon_file}, i18n::{t, tf}};
 
 const PROG_ID: &str = "TransitHTML";
 const CLIENT: &str = r"Software\Clients\StartMenuInternet\Transit";
@@ -157,11 +157,11 @@ fn set(key: &str, value: &str, text: &str) -> windows::core::Result<()> {
 /// Gibt das dortige Programm zurück.
 pub fn install() -> Result<PathBuf, String> {
     let say = |e: std::io::Error| e.to_string();
-    let target = program_dir().ok_or("kein Programmordner")?;
+    let target = program_dir().ok_or(t("kein Programmordner"))?;
     let exe = target.join("transit.exe");
     if !is_installed() {
         let here = std::env::current_exe().map_err(say)?;
-        let source = here.parent().ok_or("kein Quellordner")?;
+        let source = here.parent().ok_or(t("kein Quellordner"))?;
         fs::create_dir_all(&target).map_err(say)?;
         for file in FILES {
             let from = if file == "transit.exe" { here.clone() } else { source.join(file) };
@@ -198,7 +198,7 @@ fn register(exe: &Path) -> windows::core::Result<()> {
     set(&format!(r"{CLIENT}\DefaultIcon"), "", &icon)?;
     set(&format!(r"{CLIENT}\shell\open\command"), "", &format!("\"{exe}\""))?;
     set(&can, "ApplicationName", "Transit")?;
-    set(&can, "ApplicationDescription", "Minimalistischer Browser mit Werbeblocker")?;
+    set(&can, "ApplicationDescription", t("Minimalistischer Browser mit Werbeblocker"))?;
     set(&can, "ApplicationIcon", &icon)?;
     set(&format!(r"{can}\StartMenu"), "StartMenuInternet", "Transit")?;
     for scheme in ["http", "https"] {
@@ -260,7 +260,7 @@ fn shortcut(exe: &Path, link: &Path, app: Option<&WebApp>) -> windows::core::Res
         let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
         let shell: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
         shell.SetPath(&HSTRING::from(exe))?;
-        shell.SetDescription(w!("Im Web surfen"))?;
+        shell.SetDescription(&HSTRING::from(t("Im Web surfen")))?;
         if let Some(dir) = exe.parent() {
             shell.SetWorkingDirectory(&HSTRING::from(dir))?;
         }
@@ -336,7 +336,7 @@ pub fn create_app_links(app: &WebApp) -> Result<Vec<PathBuf>, String> {
             Err(e) => eprintln!("{}: {e}", link.display()),
         }
     }
-    if made.is_empty() { Err("keine Verknüpfung möglich".into()) } else { Ok(made) }
+    if made.is_empty() { Err(t("keine Verknüpfung möglich").into()) } else { Ok(made) }
 }
 
 /// Öffnet Transit gerade Links aus anderen Programmen?
@@ -363,15 +363,15 @@ pub fn choose_default() {
 pub fn uninstall(dir: &Path) {
     let Some(target) = program_dir() else { return };
     unsafe {
-        let text = format!(
-            "Transit von diesem PC entfernen?\n\nLesezeichen, Verlauf und Anmeldungen bleiben erhalten. Sie liegen in\n{}",
-            dir.display()
+        let text = tf(
+            t("Transit von diesem PC entfernen?\n\nLesezeichen, Verlauf und Anmeldungen bleiben erhalten. Sie liegen in\n{0}"),
+            &[&dir.display()],
         );
         if MessageBoxW(None, &HSTRING::from(text), w!("Transit"), MB_YESNO | MB_ICONQUESTION) != IDYES {
             return;
         }
         if !claim(dir, &[], false) {
-            MessageBoxW(None, w!("Bitte zuerst alle Fenster von Transit schließen."), w!("Transit"), MB_OK | MB_ICONINFORMATION);
+            MessageBoxW(None, &HSTRING::from(t("Bitte zuerst alle Fenster von Transit schließen.")), w!("Transit"), MB_OK | MB_ICONINFORMATION);
             return;
         }
         for key in [CLIENT, UNINSTALL, &format!(r"Software\Classes\{PROG_ID}")] {

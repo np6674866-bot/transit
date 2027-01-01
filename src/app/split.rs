@@ -11,7 +11,7 @@ use tao::{
 use wry::{Rect, WebView};
 
 use super::{Act, App, Win, rect};
-use crate::{pages, platform};
+use crate::{i18n::t, pages, platform};
 
 /// Breite des Spalts zwischen den Seiten, an dem man zieht.
 const GAP: f64 = 8.0;
@@ -205,7 +205,7 @@ impl App {
                 platform::set_idle(view, false);
                 let _ = view.set_visible(true);
             } else {
-                self.notify("Die zweite Seite konnte nicht geöffnet werden", Act::None);
+                self.notify(t("Die zweite Seite konnte nicht geöffnet werden"), Act::None);
             }
         }
     }

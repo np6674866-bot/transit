@@ -97,7 +97,7 @@ public final class Audio extends Service {
         super.onCreate();
         running = this;
         starting = false;
-        NotificationChannel channel = new NotificationChannel(CHANNEL, "Wiedergabe", NotificationManager.IMPORTANCE_LOW);
+        NotificationChannel channel = new NotificationChannel(CHANNEL, L.t("Wiedergabe"), NotificationManager.IMPORTANCE_LOW);
         channel.setShowBadge(false);
         getSystemService(NotificationManager.class).createNotificationChannel(channel);
         wake = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "transit:ton");
@@ -140,7 +140,7 @@ public final class Audio extends Service {
             .setActions(PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_PLAY_PAUSE | PlaybackState.ACTION_STOP | (s.length > 0 ? PlaybackState.ACTION_SEEK_TO : 0))
             .setState(s.playing ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED, (long) (s.at * 1000), s.playing ? s.rate : 0).build());
         Notification.Action toggle = new Notification.Action.Builder(Icon.createWithResource(this, s.playing ? R.drawable.z_pause : R.drawable.z_play),
-            s.playing ? "Pause" : "Abspielen", action(s.playing ? "pause" : "play")).build();
+            s.playing ? L.t("Pause") : L.t("Abspielen"), action(s.playing ? "pause" : "play")).build();
         Notification.Builder b = new Notification.Builder(this, CHANNEL).setSmallIcon(R.drawable.z_planet).setContentTitle(s.title).setContentText(s.by)
             .setLargeIcon(s.icon).setShowWhen(false).setOngoing(s.playing).setVisibility(Notification.VISIBILITY_PUBLIC).setCategory(Notification.CATEGORY_TRANSPORT)
             .addAction(toggle).setDeleteIntent(action("ende"))

@@ -141,7 +141,8 @@ public class MainActivity extends Activity {
         super.onCreate(state);
         store = Store.get(this);
         if ((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) WebView.setWebContentsDebuggingEnabled(true);
-        Kern.start(new java.io.File(getFilesDir(), "listen").getPath(), store.settings.toString());
+        L.set(this, store.settings.optString("language", "auto"));
+        Kern.start(new java.io.File(getFilesDir(), "listen").getPath(), kernSettings());
         WebView.startSafeBrowsing(this, null);
         guardWorkers(ServiceWorkerController.getInstance());
         build();
@@ -328,7 +329,7 @@ public class MainActivity extends Activity {
         field.setBackground(frame);
 
         FrameLayout guard = new FrameLayout(this);
-        shield = button(R.drawable.z_shield, "Werbeblocker", v -> shieldSheet());
+        shield = button(R.drawable.z_shield, L.t("Werbeblocker"), v -> shieldSheet());
         guard.addView(shield, new FrameLayout.LayoutParams(dp(42), dp(42)));
         blockedCount = text("", 9, TEXT);
         blockedCount.setPadding(dp(3), 0, dp(3), 0);
@@ -342,7 +343,7 @@ public class MainActivity extends Activity {
         address.setBackground(null);
         address.setTextColor(TEXT);
         address.setHintTextColor(MUTED);
-        address.setHint("Suchen oder Adresse");
+        address.setHint(L.t("Suchen oder Adresse"));
         address.setTextSize(15);
         address.setSingleLine(true);
         address.setSelectAllOnFocus(true);
@@ -357,11 +358,11 @@ public class MainActivity extends Activity {
             @Override public void afterTextChanged(Editable s) { if (typing) hints(s.toString()); }
         });
         field.addView(address, new LinearLayout.LayoutParams(0, dp(44), 1));
-        translate = button(R.drawable.z_translate, "Übersetzen", v -> { if (active.translated != null) stopTranslation(active); else translateFrom(active, active.lang); });
+        translate = button(R.drawable.z_translate, L.t("Übersetzen"), v -> { if (active.translated != null) stopTranslation(active); else translateFrom(active, active.lang); });
         translate.setOnLongClickListener(v -> { translateSheet(); return true; });
         translate.setVisibility(View.GONE);
         field.addView(translate, new LinearLayout.LayoutParams(dp(42), dp(42)));
-        bar.addView(button(R.drawable.z_home, "Startseite", v -> load(active, Pages.url("home"))), new LinearLayout.LayoutParams(dp(44), dp(44)));
+        bar.addView(button(R.drawable.z_home, L.t("Startseite"), v -> load(active, Pages.url("home"))), new LinearLayout.LayoutParams(dp(44), dp(44)));
         bar.addView(field, new LinearLayout.LayoutParams(0, dp(44), 1));
 
         count = text("1", 12, TEXT);
@@ -370,13 +371,16 @@ public class MainActivity extends Activity {
         GradientDrawable box = round(Color.TRANSPARENT, 6);
         box.setStroke(dp(1.7f), TEXT);
         FrameLayout tabsButton = new FrameLayout(this);
-        tabsButton.setContentDescription("Tabs");
+        label(tabsButton, "Tabs");
         tabsButton.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33ffffff), null, round(Color.WHITE, 24)));
         count.setBackground(box);
         tabsButton.addView(count, new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER));
         tabsButton.setOnClickListener(v -> showTabs());
         bar.addView(tabsButton, new LinearLayout.LayoutParams(dp(46), dp(44)));
-        bar.addView(button(R.drawable.z_more, "Menü", v -> menu()), new LinearLayout.LayoutParams(dp(42), dp(44)));
+        bar.addView(button(R.drawable.z_more, L.t("Menü"), v -> menu()), new LinearLayout.LayoutParams(dp(42), dp(44)));
+        label(shield, "Werbeblocker");
+        label(bar.getChildAt(0), "Startseite");
+        label(bar.getChildAt(bar.getChildCount() - 1), "Menü");
         if (isApp()) bar.setVisibility(View.GONE);
         body.addView(bar, new LinearLayout.LayoutParams(-1, -2));
         root.addView(body, new FrameLayout.LayoutParams(-1, -1));
@@ -426,7 +430,7 @@ public class MainActivity extends Activity {
             Store.Hint h = found.get(i);
             hintBox.addView(row(R.drawable.z_globe, h.title(), Store.shorten(h.url()), v -> go(h.url())));
         }
-        if (!input.isBlank()) hintBox.addView(row(R.drawable.z_search, input.trim(), Store.asUrl(input) != null ? "Öffnen" : "Suchen", v -> go(input)));
+        if (!input.isBlank()) hintBox.addView(row(R.drawable.z_search, input.trim(), Store.asUrl(input) != null ? L.t("Öffnen") : L.t("Suchen"), v -> go(input)));
         hintBox.setVisibility(hintBox.getChildCount() > 0 ? View.VISIBLE : View.GONE);
     }
 
@@ -449,8 +453,8 @@ public class MainActivity extends Activity {
         if (!typing) {
             String host = Uri.parse(url).getHost();
             address.setText(Pages.internal(url) ? "" : host == null ? url : host.replaceFirst("^(www|m)\\.", ""));
-            address.setHint(Pages.is(url, "history") ? "Verlauf" : Pages.is(url, "bookmarks") ? "Lesezeichen" : Pages.is(url, "einstellungen") ? "Einstellungen"
-                : active.secret ? "Privat suchen" : "Suchen oder Adresse");
+            address.setHint(Pages.is(url, "history") ? L.t("Verlauf") : Pages.is(url, "bookmarks") ? L.t("Lesezeichen") : Pages.is(url, "einstellungen") ? L.t("Einstellungen")
+                : active.secret ? L.t("Privat suchen") : L.t("Suchen oder Adresse"));
         }
         int n = 0;
         for (Tab t : tabs) if (t.secret == active.secret) n++;
@@ -465,7 +469,7 @@ public class MainActivity extends Activity {
         progress.setProgress(active.progress);
         translate.setVisibility(!typing && (active.lang != null || active.translated != null) ? View.VISIBLE : View.GONE);
         translate.setColorFilter(active.translated != null ? 0xff93a4ff : TEXT);
-        translate.setContentDescription(active.translated != null ? "Original zeigen" : "Übersetzen");
+        translate.setContentDescription(active.translated != null ? L.t("Original zeigen") : L.t("Übersetzen"));
         translate.setAlpha(active.translated != null && learning != null ? .45f : 1f);
         protect();
     }
@@ -644,22 +648,22 @@ public class MainActivity extends Activity {
     /** Übersetzt; fehlt das Sprachpaket noch, wird erst gefragt, denn es kostet Datenvolumen. */
     private void translateFrom(Tab tab, String lang) {
         if (lang == null) { translateSheet(); return; }
-        if (!Translator.works()) { toast("Dafür ist „Android System WebView“ zu alt"); return; }
+        if (!Translator.works()) { toast(L.t("Dafür ist „Android System WebView“ zu alt")); return; }
         if (Kern.speaks(getFilesDir().getPath(), lang)) { startTranslation(tab, lang); return; }
-        if (learning != null) { toast("Es wird schon ein Sprachpaket geladen"); return; }
-        new AlertDialog.Builder(this).setTitle("Sprachpaket " + languageName(lang)).setMessage("Transit übersetzt auf deinem Handy, der Text wird nicht verschickt. Dafür lädt es einmalig ein Sprachpaket mit 25 bis 80 MB.")
-            .setNegativeButton("Abbrechen", null).setPositiveButton("Laden", (d, w) -> learn(tab, lang)).show();
+        if (learning != null) { toast(L.t("Es wird schon ein Sprachpaket geladen")); return; }
+        new AlertDialog.Builder(this).setTitle(L.t("Sprachpaket {0}", languageName(lang))).setMessage(L.t("Transit übersetzt auf deinem Handy, der Text wird nicht verschickt. Dafür lädt es einmalig ein Sprachpaket mit 25 bis 80 MB."))
+            .setNegativeButton(L.t("Abbrechen"), null).setPositiveButton(L.t("Laden"), (d, w) -> learn(tab, lang)).show();
     }
 
     private void learn(Tab tab, String lang) {
         learning = lang;
         tab.translated = lang;
         refresh();
-        toast("Sprachpaket wird geladen …");
+        toast(L.t("Sprachpaket wird geladen …"));
         Runnable show = new Runnable() {
             @Override public void run() {
                 if (learning == null || isDestroyed()) return;
-                toast("Sprachpaket: " + Kern.learned() + " %");
+                toast(L.t("Sprachpaket: {0} %", Kern.learned()));
                 main.postDelayed(this, 4000);
             }
         };
@@ -672,7 +676,7 @@ public class MainActivity extends Activity {
                 if (isDestroyed()) return;
                 boolean same = page.equals(tab.page) && lang.equals(tab.translated);
                 if (same) tab.translated = null;
-                if (error != null) toast("Das Sprachpaket konnte nicht geladen werden");
+                if (error != null) toast(L.t("Das Sprachpaket konnte nicht geladen werden"));
                 else if (same) startTranslation(tab, lang);
                 if (active != null) refresh();
             });
@@ -713,23 +717,23 @@ public class MainActivity extends Activity {
         android.app.Dialog[] open = new android.app.Dialog[1];
         Tab tab = active;
         String lang = tab.translated != null ? tab.translated : tab.lang;
-        if (tab.translated != null) add(l, open, R.drawable.z_back, "Original zeigen", null, () -> stopTranslation(tab));
-        else if (lang != null) add(l, open, R.drawable.z_translate, "Auf Deutsch übersetzen", "Erkannt: " + languageName(lang), () -> translateFrom(tab, lang));
+        if (tab.translated != null) add(l, open, R.drawable.z_back, L.t("Original zeigen"), null, () -> stopTranslation(tab));
+        else if (lang != null) add(l, open, R.drawable.z_translate, L.t("Auf Deutsch übersetzen"), L.t("Erkannt: {0}", languageName(lang)), () -> translateFrom(tab, lang));
         if (lang != null) {
             boolean on = always().contains(lang);
-            add(l, open, on ? R.drawable.z_close : R.drawable.z_star, languageName(lang) + (on ? " nicht mehr immer übersetzen" : " immer übersetzen"), null, () -> {
+            add(l, open, on ? R.drawable.z_close : R.drawable.z_star, on ? L.t("{0} nicht mehr immer übersetzen", languageName(lang)) : L.t("{0} immer übersetzen", languageName(lang)), null, () -> {
                 List<String> list = always();
                 if (on) list.remove(lang); else list.add(lang);
                 store.set("always_translate", new JSONArray(list));
                 if (!on && tab.translated == null) translateFrom(tab, lang);
             });
         }
-        add(l, open, R.drawable.z_globe, lang == null ? "Sprache der Seite wählen" : "Andere Sprache wählen", null, () -> {
+        add(l, open, R.drawable.z_globe, lang == null ? L.t("Sprache der Seite wählen") : L.t("Andere Sprache wählen"), null, () -> {
             try {
                 JSONArray all = new JSONArray(Kern.languages());
                 String[] names = new String[all.length()];
                 for (int i = 0; i < names.length; i++) names[i] = all.getJSONArray(i).getString(1);
-                new AlertDialog.Builder(this).setTitle("Die Seite ist auf").setItems(names, (d, i) -> translateFrom(tab, all.optJSONArray(i).optString(0))).show();
+                new AlertDialog.Builder(this).setTitle(L.t("Die Seite ist auf")).setItems(names, (d, i) -> translateFrom(tab, all.optJSONArray(i).optString(0))).show();
             } catch (JSONException ignored) { }
         });
         open[0] = sheet(l);
@@ -746,7 +750,7 @@ public class MainActivity extends Activity {
 
     private void setDark(boolean on) {
         store.set("dark", on);
-        if (on && !WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) toast("Dafür ist „Android System WebView“ zu alt");
+        if (on && !WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) toast(L.t("Dafür ist „Android System WebView“ zu alt"));
         for (Tab t : tabs) if (t.view != null) applyDark(t, t.address());
     }
 
@@ -892,7 +896,7 @@ public class MainActivity extends Activity {
             s.owner = tab;
             s.playing = on;
             // Was in einem privaten Tab läuft, geht den Sperrbildschirm nichts an.
-            s.title = tab.secret ? "Privater Tab" : m.optString("title").isBlank() ? tab.name() : m.optString("title");
+            s.title = tab.secret ? L.t("Privater Tab") : m.optString("title").isBlank() ? tab.name() : m.optString("title");
             s.by = tab.secret ? "" : m.optString("by").isBlank() ? Store.shorten(tab.url).replaceFirst("/.*", "") : m.optString("by");
             s.icon = tab.secret ? null : tab.icon;
             s.length = m.optDouble("len", 0);
@@ -926,7 +930,7 @@ public class MainActivity extends Activity {
             }
             case "tile_save" -> {
                 String good = Store.asUrl(url);
-                if (good == null) { toast("Das ist keine gültige Adresse"); return; }
+                if (good == null) { toast(L.t("Das ist keine gültige Adresse")); return; }
                 store.saveTile(m.isNull("old") ? null : m.optString("old"), title.isEmpty() ? Store.shorten(good) : title, good);
                 sendHome(tab);
             }
@@ -941,7 +945,7 @@ public class MainActivity extends Activity {
             case "bookmarks" -> tell(tab, "bookmarks", store.bookmarks);
             case "bookmark_save" -> {
                 String good = Store.asUrl(url);
-                if (good == null) { toast("Das ist keine gültige Adresse"); return; }
+                if (good == null) { toast(L.t("Das ist keine gültige Adresse")); return; }
                 store.saveMark(m.optLong("id", -1), title.isEmpty() ? Store.shorten(good) : title, good, m.optString("folder").trim());
                 tell(tab, "bookmarks", store.bookmarks);
             }
@@ -954,6 +958,7 @@ public class MainActivity extends Activity {
                 String key = m.optString("key");
                 if (key.equals("dark")) setDark(m.optBoolean("value")); else store.set(key, m.get("value"));
                 if (Set.of("shield", "twitch", "tracking", "cookies", "https", "clean_links", "translate").contains(key)) reconfigure();
+                if (key.equals("language")) { changeLanguage(); return; }
                 if (key.equals("history") && !m.optBoolean("value")) store.forget(Set.of(), 0);
                 sendSettings(tab);
             }
@@ -961,10 +966,10 @@ public class MainActivity extends Activity {
             case "translate_forget" -> { Translator.quit(); Kern.forget(getFilesDir().getPath()); sendSettings(tab); }
             case "default_browser" -> askDefault();
             case "lists" -> {
-                toast("Filterlisten werden geladen …");
+                toast(L.t("Filterlisten werden geladen …"));
                 new Thread(() -> {
                     String error = Kern.update(store.on("twitch_updates", false));
-                    main.post(() -> { store.set("lists_at", System.currentTimeMillis()); toast(error == null ? "Filterlisten sind aktuell" : "Filterlisten konnten nicht ganz geladen werden"); sendSettings(tab); });
+                    main.post(() -> { store.set("lists_at", System.currentTimeMillis()); toast(error == null ? L.t("Filterlisten sind aktuell") : L.t("Filterlisten konnten nicht ganz geladen werden")); sendSettings(tab); });
                 }).start();
             }
             case "update" -> { if (update != null) installUpdate(); else lookForUpdate(true); }
@@ -973,7 +978,7 @@ public class MainActivity extends Activity {
                 WebStorage.getInstance().deleteAllData();
                 if (tab.view != null) tab.view.clearCache(true);
                 store.forget(Set.of(), 0);
-                toast("Browserdaten gelöscht");
+                toast(L.t("Browserdaten gelöscht"));
             }
             default -> { }
         }
@@ -996,16 +1001,39 @@ public class MainActivity extends Activity {
             JSONArray engines = new JSONArray();
             for (String[] e : Store.ENGINES) engines.put(new JSONArray(List.of(e[0], e[1])));
             long age = System.currentTimeMillis() - store.settings.optLong("lists_at");
-            String lists = store.settings.optLong("lists_at") == 0 ? "Eingebauter Stand" : age < 3_600_000 ? "Gerade aktualisiert"
-                : age < 172_800_000 ? "Vor " + age / 3_600_000 + " Stunden aktualisiert" : "Vor " + age / 86_400_000 + " Tagen aktualisiert";
+            String lists = store.settings.optLong("lists_at") == 0 ? L.t("Eingebauter Stand") : age < 3_600_000 ? L.t("Gerade aktualisiert")
+                : age < 172_800_000 ? L.t("Vor {0} Stunden aktualisiert", age / 3_600_000) : L.t("Vor {0} Tagen aktualisiert", age / 86_400_000);
             tell(tab, "settings", new JSONObject().put("settings", store.settings).put("engines", engines).put("lists", lists).put("languages", Kern.stored(getFilesDir().getPath()))
                 .put("version", Updates.version(this)).put("news", updateState).put("ready", update != null)
                 .put("is_default", isDefault()).put("exceptions", new JSONArray(new ArrayList<>(store.exceptions()))));
         } catch (JSONException ignored) { }
     }
 
+    private String kernSettings() {
+        try { return new JSONObject(store.settings.toString()).put("language", L.english() ? "en" : "de").toString(); }
+        catch (JSONException e) { return store.settings.toString(); }
+    }
+
+    /** Alles, was Transit selbst anzeigt, erscheint in der neuen Sprache neu. */
+    private void changeLanguage() {
+        L.set(this, store.settings.optString("language", "auto"));
+        reconfigure();
+        for (Runnable r : labels) r.run();
+        for (Tab t : tabs) if (t.view != null && Pages.internal(t.url)) t.view.reload();
+        refresh();
+    }
+
+    /** Beschriftet einen festen Knopf, jetzt und nach jedem Wechsel der Sprache. */
+    private void label(View v, String german) {
+        Runnable r = () -> v.setContentDescription(L.t(german));
+        labels.add(r);
+        r.run();
+    }
+
+    private final List<Runnable> labels = new ArrayList<>();
+
     private void reconfigure() {
-        Kern.configure(store.settings.toString());
+        Kern.configure(kernSettings());
         refresh();
     }
 
@@ -1118,12 +1146,12 @@ public class MainActivity extends Activity {
 
         @Override public void onReceivedHttpAuthRequest(WebView view, HttpAuthHandler handler, String host, String realm) {
             LinearLayout form = column();
-            EditText user = input("Benutzername", false), pass = input("Passwort", true);
+            EditText user = input(L.t("Benutzername"), false), pass = input(L.t("Passwort"), true);
             form.addView(user);
             form.addView(pass);
             new AlertDialog.Builder(MainActivity.this).setTitle(host).setView(form).setOnCancelListener(d -> handler.cancel())
-                .setNegativeButton("Abbrechen", (d, w) -> handler.cancel())
-                .setPositiveButton("Anmelden", (d, w) -> handler.proceed(user.getText().toString(), pass.getText().toString())).show();
+                .setNegativeButton(L.t("Abbrechen"), (d, w) -> handler.cancel())
+                .setPositiveButton(L.t("Anmelden"), (d, w) -> handler.proceed(user.getText().toString(), pass.getText().toString())).show();
         }
 
         @Override public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
@@ -1173,7 +1201,7 @@ public class MainActivity extends Activity {
         }
 
         @Override public boolean onCreateWindow(WebView view, boolean dialog, boolean gesture, android.os.Message result) {
-            if (!gesture) { toast("Pop-up blockiert"); return false; }
+            if (!gesture) { toast(L.t("Pop-up blockiert")); return false; }
             // Die neue Seite muss mit der alten verbunden sein, sonst scheitern viele Anmeldungen.
             Tab fresh = new Tab("about:blank", tab.secret);
             fresh.opener = tab.id;
@@ -1224,25 +1252,25 @@ public class MainActivity extends Activity {
             List<String> needed = new ArrayList<>(), names = new ArrayList<>();
             for (String r : request.getResources()) {
                 if (r.equals(PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID)) continue;
-                if (r.equals(PermissionRequest.RESOURCE_VIDEO_CAPTURE)) { needed.add(Manifest.permission.CAMERA); names.add("die Kamera"); }
-                else if (r.equals(PermissionRequest.RESOURCE_AUDIO_CAPTURE)) { needed.add(Manifest.permission.RECORD_AUDIO); names.add("das Mikrofon"); }
+                if (r.equals(PermissionRequest.RESOURCE_VIDEO_CAPTURE)) { needed.add(Manifest.permission.CAMERA); names.add(L.t("die Kamera")); }
+                else if (r.equals(PermissionRequest.RESOURCE_AUDIO_CAPTURE)) { needed.add(Manifest.permission.RECORD_AUDIO); names.add(L.t("das Mikrofon")); }
                 else { request.deny(); return; }
             }
             // Kopierschutz für Filme braucht keine Nachfrage, Kamera und Mikrofon schon.
             if (needed.isEmpty()) { request.grant(request.getResources()); return; }
-            ask(request.getOrigin().getHost(), String.join(" und ", names), needed, ok -> { if (ok) request.grant(request.getResources()); else request.deny(); });
+            ask(request.getOrigin().getHost(), String.join(L.t(" und "), names), needed, ok -> { if (ok) request.grant(request.getResources()); else request.deny(); });
         }
 
         @Override public void onGeolocationPermissionsShowPrompt(String origin, GeolocationPermissions.Callback callback) {
-            ask(Uri.parse(origin).getHost(), "deinen Standort", List.of(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
+            ask(Uri.parse(origin).getHost(), L.t("deinen Standort"), List.of(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
                 ok -> callback.invoke(origin, ok, false));
         }
     }
 
     private void ask(String site, String what, List<String> needed, Consumer<Boolean> answer) {
-        new AlertDialog.Builder(this).setMessage(site + " möchte " + what + " benutzen.").setOnCancelListener(d -> answer.accept(false))
-            .setNegativeButton("Nein", (d, w) -> answer.accept(false))
-            .setPositiveButton("Erlauben", (d, w) -> {
+        new AlertDialog.Builder(this).setMessage(L.t("{0} möchte {1} benutzen.", site, what)).setOnCancelListener(d -> answer.accept(false))
+            .setNegativeButton(L.t("Nein"), (d, w) -> answer.accept(false))
+            .setPositiveButton(L.t("Erlauben"), (d, w) -> {
                 needed.removeIf(p -> checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED);
                 if (needed.isEmpty()) { answer.accept(true); return; }
                 permissionAnswer = answer;
@@ -1283,17 +1311,17 @@ public class MainActivity extends Activity {
         intent.replaceExtras((Bundle) null);
         if (!gesture) return;
         if (getPackageManager().resolveActivity(intent, 0) == null) {
-            if (fallback != null && fallback.matches("(?i)https?://.*")) load(active, fallback); else toast("Dafür ist keine App installiert");
+            if (fallback != null && fallback.matches("(?i)https?://.*")) load(active, fallback); else toast(L.t("Dafür ist keine App installiert"));
             return;
         }
-        new AlertDialog.Builder(this).setMessage("Diese Seite möchte eine andere App öffnen.").setNegativeButton("Hier bleiben", null)
-            .setPositiveButton("Öffnen", (d, w) -> { try { startActivity(intent); } catch (ActivityNotFoundException | SecurityException e) { toast("Das hat nicht geklappt"); } }).show();
+        new AlertDialog.Builder(this).setMessage(L.t("Diese Seite möchte eine andere App öffnen.")).setNegativeButton(L.t("Hier bleiben"), null)
+            .setPositiveButton(L.t("Öffnen"), (d, w) -> { try { startActivity(intent); } catch (ActivityNotFoundException | SecurityException e) { toast(L.t("Das hat nicht geklappt")); } }).show();
     }
 
     private void download(Tab tab, String url, String agent, String disposition, String mime) {
-        if (!url.startsWith("http")) { toast("Diese Datei lässt sich nicht speichern"); return; }
+        if (!url.startsWith("http")) { toast(L.t("Diese Datei lässt sich nicht speichern")); return; }
         String name = URLUtil.guessFileName(url, disposition, mime);
-        new AlertDialog.Builder(this).setMessage("„" + name + "“ herunterladen?").setNegativeButton("Abbrechen", null).setPositiveButton("Laden", (d, w) -> {
+        new AlertDialog.Builder(this).setMessage(L.t("„{0}“ herunterladen?", name)).setNegativeButton(L.t("Abbrechen"), null).setPositiveButton(L.t("Laden"), (d, w) -> {
             Runnable start = () -> {
                 DownloadManager.Request r = new DownloadManager.Request(Uri.parse(url));
                 String cookie = cookies(tab).getCookie(url);
@@ -1303,7 +1331,7 @@ public class MainActivity extends Activity {
                 String kind = mime == null || mime.isEmpty() ? MimeTypeMap.getSingleton().getMimeTypeFromExtension(MimeTypeMap.getFileExtensionFromUrl(url)) : mime;
                 r.setMimeType(kind).setTitle(name).setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
                 r.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name);
-                try { getSystemService(DownloadManager.class).enqueue(r); toast("Wird geladen: " + name); } catch (RuntimeException e) { toast("Der Download ging nicht los"); }
+                try { getSystemService(DownloadManager.class).enqueue(r); toast(L.t("Wird geladen: {0}", name)); } catch (RuntimeException e) { toast(L.t("Der Download ging nicht los")); }
             };
             if (Build.VERSION.SDK_INT > 28 || checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED) start.run();
             else { permissionAnswer = ok -> { if (ok) start.run(); }; requestPermissions(new String[] {Manifest.permission.WRITE_EXTERNAL_STORAGE}, ASK_PERMISSION); }
@@ -1444,10 +1472,10 @@ public class MainActivity extends Activity {
         quick.setPadding(dp(10), 0, dp(10), dp(4));
         boolean marked = store.mark(url) != null;
         Object[][] top = {
-            {R.drawable.z_forward, "Vor", active.view.canGoForward(), (Runnable) () -> active.view.goForward()},
-            {active.loading ? R.drawable.z_stop : R.drawable.z_reload, "Neu laden", true, (Runnable) () -> { if (active.loading) active.view.stopLoading(); else load(active, active.address()); }},
-            {R.drawable.z_star, marked ? "Lesezeichen entfernen" : "Lesezeichen", web, (Runnable) this::toggleMark},
-            {R.drawable.z_share, "Teilen", web, (Runnable) () -> startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, url), null))},
+            {R.drawable.z_forward, L.t("Vor"), active.view.canGoForward(), (Runnable) () -> active.view.goForward()},
+            {active.loading ? R.drawable.z_stop : R.drawable.z_reload, L.t("Neu laden"), true, (Runnable) () -> { if (active.loading) active.view.stopLoading(); else load(active, active.address()); }},
+            {R.drawable.z_star, marked ? L.t("Lesezeichen entfernen") : L.t("Lesezeichen"), web, (Runnable) this::toggleMark},
+            {R.drawable.z_share, L.t("Teilen"), web, (Runnable) () -> startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, url), null))},
         };
         for (Object[] q : top) {
             ImageView b = button((int) q[0], (String) q[1], v -> { open[0].dismiss(); ((Runnable) q[3]).run(); });
@@ -1457,22 +1485,22 @@ public class MainActivity extends Activity {
             quick.addView(b, new LinearLayout.LayoutParams(0, dp(50), 1));
         }
         l.addView(quick);
-        add(l, open, R.drawable.z_plus, "Neuer Tab", null, () -> newTab(Pages.url("home"), false));
-        add(l, open, R.drawable.z_mask, "Neuer privater Tab", null, () -> newTab(Pages.url("home"), true));
-        add(l, open, R.drawable.z_star, "Lesezeichen", null, () -> openPage("bookmarks"));
-        add(l, open, R.drawable.z_clock, "Verlauf", null, () -> openPage("history"));
-        add(l, open, R.drawable.z_download, "Downloads", null, () -> {
-            try { startActivity(new Intent(DownloadManager.ACTION_VIEW_DOWNLOADS)); } catch (ActivityNotFoundException e) { toast("Sie liegen im Ordner „Download“"); }
+        add(l, open, R.drawable.z_plus, L.t("Neuer Tab"), null, () -> newTab(Pages.url("home"), false));
+        add(l, open, R.drawable.z_mask, L.t("Neuer privater Tab"), null, () -> newTab(Pages.url("home"), true));
+        add(l, open, R.drawable.z_star, L.t("Lesezeichen"), null, () -> openPage("bookmarks"));
+        add(l, open, R.drawable.z_clock, L.t("Verlauf"), null, () -> openPage("history"));
+        add(l, open, R.drawable.z_download, L.t("Downloads"), null, () -> {
+            try { startActivity(new Intent(DownloadManager.ACTION_VIEW_DOWNLOADS)); } catch (ActivityNotFoundException e) { toast(L.t("Sie liegen im Ordner „Download“")); }
         });
         if (web) {
-            add(l, open, R.drawable.z_search, "Auf der Seite suchen", null, this::find);
-            add(l, open, R.drawable.z_desktop, active.desktop ? "Handy-Ansicht" : "PC-Ansicht", null, () -> { active.desktop = !active.desktop; applyMode(active); load(active, active.address()); });
-            add(l, open, R.drawable.z_translate, "Übersetzen", active.translated != null ? "Aus dem Original: " + languageName(active.translated) : null, this::translateSheet);
+            add(l, open, R.drawable.z_search, L.t("Auf der Seite suchen"), null, this::find);
+            add(l, open, R.drawable.z_desktop, active.desktop ? L.t("Handy-Ansicht") : L.t("PC-Ansicht"), null, () -> { active.desktop = !active.desktop; applyMode(active); load(active, active.address()); });
+            add(l, open, R.drawable.z_translate, L.t("Übersetzen"), active.translated != null ? L.t("Original: {0}", languageName(active.translated)) : null, this::translateSheet);
             boolean dark = store.on("dark", false);
-            add(l, open, R.drawable.z_dark, dark ? "Dunkler Modus aus" : "Dunkler Modus an", null, () -> setDark(!dark));
-            if (!active.secret) add(l, open, R.drawable.z_app, "Als App auf den Startbildschirm", null, this::pin);
+            add(l, open, R.drawable.z_dark, dark ? L.t("Dunkler Modus aus") : L.t("Dunkler Modus an"), null, () -> setDark(!dark));
+            if (!active.secret) add(l, open, R.drawable.z_app, L.t("Als App installieren"), null, this::pin);
         }
-        add(l, open, R.drawable.z_gear, "Einstellungen", null, () -> openPage("einstellungen"));
+        add(l, open, R.drawable.z_gear, L.t("Einstellungen"), null, () -> openPage("einstellungen"));
         open[0] = sheet(l);
     }
 
@@ -1490,10 +1518,10 @@ public class MainActivity extends Activity {
         String url = active.address();
         JSONObject m = store.mark(url);
         try {
-            if (m != null) { store.removeMark(m.optLong("id")); toast("Lesezeichen entfernt"); return; }
+            if (m != null) { store.removeMark(m.optLong("id")); toast(L.t("Lesezeichen entfernt")); return; }
             store.saveMark(-1, active.name(), url, "");
             if (active.icon != null) { store.mark(url).put("icon", "data:image/png;base64," + png(active.icon)); store.saveMarks(); }
-            toast("Lesezeichen gespeichert");
+            toast(L.t("Lesezeichen gespeichert"));
         } catch (JSONException ignored) { }
     }
 
@@ -1512,15 +1540,15 @@ public class MainActivity extends Activity {
         boolean web = host != null && !Pages.internal(url);
         LinearLayout l = column();
         l.setPadding(dp(20), dp(18), dp(20), dp(20));
-        TextView head = text(web ? host.replaceFirst("^www\\.", "") : "Werbeblocker", 17, TEXT);
+        TextView head = text(web ? host.replaceFirst("^www\\.", "") : L.t("Werbeblocker"), 17, TEXT);
         head.setTypeface(null, android.graphics.Typeface.BOLD);
         l.addView(head);
         boolean on = web && Kern.active(url);
         int n = active.blocked.get();
-        l.addView(text(!web ? "Auf dieser Seite gibt es nichts zu blockieren." : on ? n + (n == 1 ? " Anfrage blockiert" : " Anfragen blockiert") : "Hier wird nichts blockiert.", 14, MUTED));
+        l.addView(text(!web ? L.t("Auf dieser Seite gibt es nichts zu blockieren.") : on ? n + " " + (n == 1 ? L.t("Anfrage blockiert") : L.t("Anfragen blockiert")) : L.t("Hier wird nichts blockiert."), 14, MUTED));
         if (web && (host.equals("twitch.tv") || host.endsWith(".twitch.tv"))) {
             android.widget.Button log = new android.widget.Button(this, null, android.R.attr.borderlessButtonStyle);
-            log.setText("Twitch-Protokoll teilen (" + TWITCH_LOG.size() + " Zeilen)");
+            log.setText(L.t("Twitch-Protokoll teilen ({0} Zeilen)", TWITCH_LOG.size()));
             log.setAllCaps(false);
             log.setTextColor(0xff93a4ff);
             log.setTextSize(15);
@@ -1531,7 +1559,7 @@ public class MainActivity extends Activity {
         }
         if (web && store.on("shield", true)) {
             CheckBox c = new CheckBox(this);
-            c.setText("Auf dieser Seite blockieren");
+            c.setText(L.t("Auf dieser Seite blockieren"));
             c.setTextColor(TEXT);
             c.setTextSize(15);
             c.setChecked(on);
@@ -1574,12 +1602,12 @@ public class MainActivity extends Activity {
             where.setMaxLines(2);
             where.setEllipsize(TextUtils.TruncateAt.END);
             l.addView(where);
-            add(l, open, R.drawable.z_plus, "In neuem Tab öffnen", null, () -> newTab(link, tab.secret));
-            if (!tab.secret) add(l, open, R.drawable.z_mask, "In privatem Tab öffnen", null, () -> newTab(link, true));
-            add(l, open, R.drawable.z_share, "Link teilen", null, () -> startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, link), null)));
-            add(l, open, R.drawable.z_globe, "Link kopieren", null, () -> getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("Link", link)));
+            add(l, open, R.drawable.z_plus, L.t("In neuem Tab öffnen"), null, () -> newTab(link, tab.secret));
+            if (!tab.secret) add(l, open, R.drawable.z_mask, L.t("In privatem Tab öffnen"), null, () -> newTab(link, true));
+            add(l, open, R.drawable.z_share, L.t("Link teilen"), null, () -> startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, link), null)));
+            add(l, open, R.drawable.z_globe, L.t("Link kopieren"), null, () -> getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("Link", link)));
         }
-        if (picture != null && picture.startsWith("http")) add(l, open, R.drawable.z_download, "Bild speichern", null, () -> download(tab, picture, userAgent(false), null, null));
+        if (picture != null && picture.startsWith("http")) add(l, open, R.drawable.z_download, L.t("Bild speichern"), null, () -> download(tab, picture, userAgent(false), null, null));
         if (l.getChildCount() > 0) open[0] = sheet(l);
     }
 
@@ -1662,7 +1690,7 @@ public class MainActivity extends Activity {
         findBar.setGravity(Gravity.CENTER_VERTICAL);
         findBar.setBackgroundColor(STRIP);
         findBar.setPadding(dp(14), dp(4), dp(6), dp(4));
-        EditText words = input("Auf der Seite suchen", false);
+        EditText words = input(L.t("Auf der Seite suchen"), false);
         words.setBackground(null);
         words.setTextColor(TEXT);
         TextView hits = text("", 13, MUTED);
@@ -1675,9 +1703,9 @@ public class MainActivity extends Activity {
         });
         findBar.addView(words, new LinearLayout.LayoutParams(0, dp(46), 1));
         findBar.addView(hits);
-        findBar.addView(button(R.drawable.z_up, "Vorheriger Treffer", x -> v.findNext(false)), new LinearLayout.LayoutParams(dp(44), dp(44)));
-        findBar.addView(button(R.drawable.z_down, "Nächster Treffer", x -> v.findNext(true)), new LinearLayout.LayoutParams(dp(44), dp(44)));
-        findBar.addView(button(R.drawable.z_close, "Suche schließen", x -> closeFind()), new LinearLayout.LayoutParams(dp(44), dp(44)));
+        findBar.addView(button(R.drawable.z_up, L.t("Vorheriger Treffer"), x -> v.findNext(false)), new LinearLayout.LayoutParams(dp(44), dp(44)));
+        findBar.addView(button(R.drawable.z_down, L.t("Nächster Treffer"), x -> v.findNext(true)), new LinearLayout.LayoutParams(dp(44), dp(44)));
+        findBar.addView(button(R.drawable.z_close, L.t("Suche schließen"), x -> closeFind()), new LinearLayout.LayoutParams(dp(44), dp(44)));
         body.addView(findBar, body.indexOfChild(bar));
         bar.setVisibility(View.GONE);
         words.requestFocus();
@@ -1728,15 +1756,15 @@ public class MainActivity extends Activity {
 
     private void pin() {
         ShortcutManager m = getSystemService(ShortcutManager.class);
-        if (!m.isRequestPinShortcutSupported()) { toast("Dein Startbildschirm unterstützt das nicht"); return; }
+        if (!m.isRequestPinShortcutSupported()) { toast(L.t("Dein Startbildschirm unterstützt das nicht")); return; }
         LinearLayout form = column();
-        EditText name = input("Name", false);
+        EditText name = input(L.t("Name"), false);
         name.setText(active.name());
         name.selectAll();
         form.addView(name);
         String url = active.address();
         Bitmap icon = active.icon;
-        new AlertDialog.Builder(this).setTitle("Als App ablegen").setView(form).setNegativeButton("Abbrechen", null).setPositiveButton("Ablegen", (d, w) -> {
+        new AlertDialog.Builder(this).setTitle(L.t("Als App installieren")).setView(form).setNegativeButton(L.t("Abbrechen"), null).setPositiveButton(L.t("Hinzufügen"), (d, w) -> {
             String n = name.getText().toString().trim();
             if (n.isEmpty()) n = Store.shorten(url);
             Intent open = new Intent(this, AppActivity.class).setAction(Intent.ACTION_VIEW).setData(Uri.parse(url)).putExtra("name", n);
@@ -1758,22 +1786,22 @@ public class MainActivity extends Activity {
     }
 
     private void lookForUpdate(boolean asked) {
-        updateState = "Suche läuft …";
+        updateState = L.t("Suche läuft …");
         if (asked) sendSettings(active);
         Updates.check(this, (found, error) -> {
             update = found;
-            updateState = found != null ? "Version " + found.version() + " ist da" : error != null ? error : "Du hast die neueste Version";
+            updateState = found != null ? L.t("Version {0} ist da", found.version()) : error != null ? error : L.t("Du hast die neueste Version");
             if (found != null && !asked) {
-                new AlertDialog.Builder(this).setTitle("Transit " + found.version() + " ist da").setMessage("Jetzt laden und installieren?")
-                    .setNegativeButton("Später", null).setPositiveButton("Installieren", (d, w) -> installUpdate()).show();
+                new AlertDialog.Builder(this).setTitle(L.t("Transit {0} ist da", found.version())).setMessage(L.t("Jetzt laden und installieren?"))
+                    .setNegativeButton(L.t("Später"), null).setPositiveButton(L.t("Installieren"), (d, w) -> installUpdate()).show();
             }
             if (active != null && Pages.is(active.url, "einstellungen")) sendSettings(active);
         });
     }
 
     private void installUpdate() {
-        toast("Update wird geladen …");
-        updateState = "Wird geladen …";
-        Updates.install(this, update, (found, error) -> { if (error != null) toast(error); updateState = error == null ? "Android fragt jetzt nach der Installation" : error; });
+        toast(L.t("Update wird geladen …"));
+        updateState = L.t("Wird geladen …");
+        Updates.install(this, update, (found, error) -> { if (error != null) toast(error); updateState = error == null ? L.t("Android fragt jetzt nach der Installation") : error; });
     }
 }

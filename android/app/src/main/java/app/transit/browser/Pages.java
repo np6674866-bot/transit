@@ -43,6 +43,7 @@ final class Pages {
         InputStream in;
         int status = 200;
         try {
+            if (path.equals("lang.js")) return new WebResourceResponse("text/javascript", "utf-8", 200, "OK", Map.of("Cache-Control", "no-store"), new ByteArrayInputStream(L.script().getBytes("UTF-8")));
             // Rechenmodul und Sprachpakete des Übersetzers.
             if (path.equals("bergamot.wasm")) return data(new java.util.zip.GZIPInputStream(context.getAssets().open("bergamot.bin")));
             if (path.matches("sprachen/[a-z-]+/[a-z]+")) return data(new java.io.FileInputStream(new java.io.File(context.getFilesDir(), path)));
