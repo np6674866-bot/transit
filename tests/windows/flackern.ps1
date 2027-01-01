@@ -82,6 +82,16 @@ $neu = @([Rahmen]::Alle() | Where-Object { $_.Titel -match '^Gruentest' })[0]; [
 $neu = @([Rahmen]::Alle() | Where-Object { $_.Titel -match '^Gruentest' })[0]; [Blick]::Auf(($neu.X + 110), ($neu.Y + 24)); [Blick]::Runter(); [Blick]::Nach(330, 24, 500); [Blick]::Hoch(); Start-Sleep 1
 [Blick]::Auf(330, 24); [Blick]::Runter(); [Blick]::Nach(340, 24, 300); Start-Sleep -Milliseconds 500; [Blick]::Nach(345, 80, 150); Start-Sleep -Milliseconds 400; [Blick]::Nach(345, 26, 150); [Blick]::Hoch(); Start-Sleep 1
 $n = @([Rahmen]::Alle() | Where-Object { $_.Titel -match 'Transit$' }).Count; "Kurz heraus und zurück: $n Fenster"; if ($n -ne 1) { $fehler += 'Kurz heraus und zurück lässt ein zweites Fenster stehen' }
+# Fünfmal heraus und schnell wieder hinein, auch in einem Ruck.
+$gut = 0
+foreach ($ms in 120, 200, 300, 400, 500) {
+  [Blick]::Auf(330, 24); [Blick]::Runter(); [Blick]::Nach(330, 200, 250); Start-Sleep -Milliseconds 300; [Blick]::Hoch(); Start-Sleep -Milliseconds 700
+  $w = @([Rahmen]::Alle() | Where-Object { $_.Titel -match 'Transit$' }); $neu = @($w | Where-Object { $_.X -gt 60 })[0]
+  if (-not $neu) { "Bei $ms ms: nicht herausgekommen"; continue }
+  [Blick]::Auf(($neu.X + 110), ($neu.Y + 24)); [Blick]::Runter(); [Blick]::Nach(330, 24, $ms); [Blick]::Hoch(); Start-Sleep -Milliseconds 900
+  $n = @([Rahmen]::Alle() | Where-Object { $_.Titel -match 'Transit$' }).Count; if ($n -eq 1) { $gut++ } else { "Bei $ms ms: $n Fenster" }
+}
+"Schnell hineingezogen: $gut von 5"; if ($gut -ne 5) { $fehler += "Schnelles Hineinziehen klappte nur $gut-mal von 5" }
 Get-Process transit, python -ErrorAction SilentlyContinue | Stop-Process -Force
 if ($fehler) { $fehler; exit 1 }
 'Flackern: alles in Ordnung.'

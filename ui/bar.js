@@ -31,12 +31,17 @@ const tabNode = id => {
 // --- Tabs mit der Maus verschieben -------------------------------------------------
 const GLIDE = { duration: 160, easing: 'cubic-bezier(.2, .8, .2, 1)' };
 let held = null;
-const grab = (node, id, e) => { held = { node, id, start: e.clientX, grip: e.clientX - node.offsetLeft, moving: false }; };
+const grab = (node, id, e) => { held = { node, id, start: e.clientX, top: e.clientY, grip: e.clientX - node.offsetLeft, moving: false }; };
 const drag = e => {
   if (!held) return;
   if (!(e.buttons & 1) || !held.node.isConnected) return drop();
-  if (!held.moving && Math.abs(e.clientX - held.start) < 6 && e.clientY < 44) return;
-  if (!held.moving) { held.moving = true; held.top = e.clientY; send('tab_grab'); }
+  if (!held.moving) {
+    if (Math.hypot(e.clientX - held.start, e.clientY - held.top) < 6) return;
+    // Der einzige Tab nimmt sein Fenster gleich mit.
+    if (state.tabs.length === 1) return tear();
+    held.moving = true;
+    send('tab_grab');
+  }
   // Aus der Leiste gezogen: Der Tab bekommt ein eigenes Fenster, das der Maus folgt.
   if (e.clientY > (held.caught ? 72 : 58) || e.clientY < -24 || e.clientX < -40 || e.clientX > innerWidth + 40) return tear();
   held.x = e.clientX;

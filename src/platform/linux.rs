@@ -603,7 +603,6 @@ pub fn work_area() -> Option<super::Screen> {
 }
 pub fn move_to(_: &Window, _: (f64, f64)) {}
 pub fn keep_children(_: &Window) {}
-pub fn veil(_: &Window, _: bool) {}
 pub fn place(_: &Window, _: (f64, f64, f64, f64)) {}
 
 /// GTK verrät nicht, was sonst noch zwischen den Fenstern liegt.
