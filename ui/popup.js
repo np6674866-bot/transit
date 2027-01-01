@@ -74,7 +74,7 @@ window.transit = {
     box.animate([{ opacity: 0, transform: 'translateY(-7px)' }, { opacity: 1, transform: 'none' }], { duration: 130, easing: 'cubic-bezier(.2,.8,.2,1)' });
   },
   pick(index) { [...box.children].forEach((n, i) => n.classList.toggle('on', i === index)); },
-  menu(memory, app, split) {
+  menu(memory, app, split, windows) {
     const item = (iconName, label, cmd, key = '') =>
       row(iconName, label, { onclick: () => send('menu', { action: cmd }) }, el('kbd', { textContent: key }));
     box.replaceChildren(
@@ -83,6 +83,7 @@ window.transit = {
       item('mask', 'Neuer privater Tab', 'private', 'Strg+Umschalt+N'),
       item('reload', 'Tab wieder öffnen', 'reopen', 'Strg+Umschalt+T'),
       item('search', 'Tabs durchsuchen', 'find', 'Strg+Umschalt+A'),
+      ...(windows ? [item('window', 'Alle Fenster zusammenführen', 'gather')] : []),
       item('split', split ? 'Geteilte Ansicht aus' : 'Geteilte Ansicht', 'split', 'Strg+Umschalt+S'),
       el('hr'),
       item('spark', 'Claude', 'claude', 'Strg+E'),

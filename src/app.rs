@@ -1,5 +1,6 @@
 //! Fenster, Tabs und die Reaktion auf alles, was darin passiert.
 
+mod pull;
 mod split;
 mod webapps;
 mod windows;
@@ -264,6 +265,8 @@ enum Order {
     /// Aus der letzten Sitzung, dazu weitere Adressen.
     /// `quiet`: gehört zur letzten Sitzung und drängt sich nicht nach vorn.
     Browser { saved: profile::SavedWindow, urls: Vec<String>, quiet: bool },
+    /// Leer und unsichtbar, auf Vorrat.
+    Spare,
     /// Mit einem Tab, der aus einem anderen Fenster kommt.
     Torn { tab: Box<Tab>, size: (f64, f64) },
     App(WebApp),
@@ -278,8 +281,10 @@ pub struct App {
     orders: Vec<Order>,
     /// Das Fenster, das der Nutzer zuletzt vorn hatte.
     front: u32,
-    /// Dieses Fenster hängt am Mauszeiger, weil ein Tab herausgezogen wurde.
-    flying: Option<u32>,
+    /// Ein Fenster, das gerade am Mauszeiger hängt.
+    flight: Option<pull::Flight>,
+    /// Ein leeres, unsichtbares Fenster für den nächsten herausgezogenen Tab, und seit wann.
+    spare: Option<(Win, Instant)>,
     next_win: u32,
     /// Geschlossene Tabs, deren Downloads noch laufen.
     parked: Vec<Tab>,
@@ -333,7 +338,7 @@ impl App {
             None => profile.session.window,
         };
         let mut context = WebContext::new(Some(dir.join("web")));
-        let plan = windows::Plan { no: 1, size, at: None, app: wanted.clone(), sibling: None };
+        let plan = windows::Plan { no: 1, size, at: None, app: wanted.clone(), sibling: None, hidden: false };
         let win = windows::make_window(target, &mut context, &proxy, &profile.settings.speed, plan)?;
 
         let mut app = Self {
@@ -343,7 +348,8 @@ impl App {
             others: Vec::new(),
             orders: Vec::new(),
             front: 1,
-            flying: None,
+            flight: None,
+            spare: None,
             next_win: 2,
             parked: Vec::new(),
             began: Instant::now(),
@@ -409,8 +415,11 @@ impl App {
         if cfg!(windows) && !self.rested {
             next = next.min(self.slept + SLEEP_CHECK);
         }
-        if self.flying.is_some() {
-            next = next.min(Instant::now() + Duration::from_millis(40));
+        if self.flight.is_some() {
+            next = next.min(Instant::now() + Duration::from_millis(16));
+        }
+        if let Some(at) = self.spare_until() {
+            next = next.min(at.max(Instant::now() + Duration::from_secs(1)));
         }
         if self.update_checked.is_none() && platform::CAN_INSTALL && self.profile.settings.updates {
             next = next.min(self.began + Duration::from_secs(61));
@@ -420,6 +429,7 @@ impl App {
 
     pub fn tick(&mut self) {
         self.land();
+        self.drop_old_spare();
         self.each(|app| {
             let win = &mut app.win;
             if win.notice.as_ref().is_some_and(|n| n.until <= Instant::now()) {
@@ -1198,6 +1208,11 @@ impl App {
 
     /// Bearbeitet ein Ereignis in dem Fenster, das es betrifft.
     pub fn handle(&mut self, event: Ev) {
+        if let Ev::Message(Pane::Bar(no), _, body) = &event
+            && self.spare_says(*no, body)
+        {
+            return;
+        }
         match &event {
             Ev::Message(pane, ..) | Ev::Key(pane, _) | Ev::Focused(pane) => {
                 let known = match pane {
@@ -2229,13 +2244,14 @@ impl App {
             "window" => match args["action"].as_str() {
                 Some("drag") => {
                     self.hide_popup();
-                    let _ = self.win.window.drag_window();
+                    self.drag_by_bar();
                 }
                 Some("min") => self.win.window.set_minimized(true),
                 Some("max") => self.win.window.set_maximized(!self.win.window.is_maximized()),
                 Some("close") => self.close_window(),
                 _ => {}
             },
+            "tab_grab" => self.prepare_spare(),
             "tear_tab" => self.tear_tab(id),
             "app_ask" => self.ask_app(),
             "app_install" => self.install_app(args),
@@ -2279,6 +2295,7 @@ impl App {
                     Some("private") => self.shortcut(Shortcut::PrivateTab),
                     Some("find") => self.find_tab(),
                     Some("split") => self.toggle_split(),
+                    Some("gather") => self.gather(),
                     Some("print") => {
                         let _ = self.view().map(WebView::print);
                     }
@@ -2579,7 +2596,7 @@ impl App {
         let script = match kind {
             "menu" => match &self.win.app {
                 Some(app) => format!("transit.appMenu({})", json!(app.name)),
-                None => format!("transit.menu({},{},{})", json!(self.memory()), self.can_be_app(), self.win.partner().is_some()),
+                None => format!("transit.menu({},{},{},{})", json!(self.memory()), self.can_be_app(), self.win.partner().is_some(), !self.other_windows().is_empty()),
             },
             "app" => "transit.app(null)".into(),
             "downloads" => {

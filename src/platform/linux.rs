@@ -590,6 +590,15 @@ pub fn create_app_links(_app: &crate::apps::WebApp) -> Result<Vec<std::path::Pat
 }
 
 /// Ist die linke Maustaste gedrückt?
+/// Die Fensterverwaltung zieht das Fenster; das lässt sich von hier aus nicht abbrechen.
+pub const LIVE_MERGE: bool = false;
+pub fn stop_drag(_: &Window) {}
+
+/// GTK verrät nicht, was sonst noch zwischen den Fenstern liegt.
+pub fn is_next_below(_top: &Window, _under: &Window) -> bool {
+    true
+}
+
 pub fn mouse_down() -> bool {
     let Some(screen) = gdk::Screen::default() else { return false };
     let Some(pointer) = screen.display().default_seat().and_then(|s| s.pointer()) else { return false };

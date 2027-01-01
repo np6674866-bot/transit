@@ -19,6 +19,7 @@ pub(super) struct Plan<'a> {
     pub at: Option<PhysicalPosition<f64>>,
     pub app: Option<WebApp>,
     pub sibling: Option<&'a platform::Host>,
+    pub hidden: bool,
 }
 
 pub(super) fn make_window(
@@ -28,7 +29,7 @@ pub(super) fn make_window(
     speed: &str,
     plan: Plan,
 ) -> Result<Win> {
-    let Plan { no, size, at, app, sibling } = plan;
+    let Plan { no, size, at, app, sibling, hidden } = plan;
     let (width, height, maximized) = size.unwrap_or((1240.0, 800.0, false));
     let least = if app.is_some() { 320.0 } else { 560.0 };
     let mut builder = WindowBuilder::new()
@@ -36,6 +37,7 @@ pub(super) fn make_window(
         .with_inner_size(LogicalSize::new(width.max(least), height.max(360.0)))
         .with_min_inner_size(LogicalSize::new(least, 300.0))
         .with_maximized(maximized)
+        .with_visible(!hidden)
         .with_decorations(false)
         .with_background_color(STRIP)
         .with_window_icon(app.as_ref().and_then(platform::app_icon).or_else(window_icon));
@@ -150,7 +152,7 @@ impl App {
         best.is_some_and(|no| self.enter(no))
     }
 
-    fn raise_window(&mut self) {
+    pub(super) fn raise_window(&mut self) {
         self.front = self.win.no;
         self.win.window.set_minimized(false);
         self.win.window.set_focus();
@@ -203,22 +205,25 @@ impl App {
         for order in std::mem::take(&mut self.orders) {
             let no = self.next_win;
             self.next_win += 1;
-            let scale = self.win.window.scale_factor();
             let (size, app, at) = match &order {
                 Order::Browser { saved, .. } => (saved.window, None, None),
                 Order::App(app) => (app.window.or(Some((1100.0, 760.0, false))), Some(app.clone()), None),
-                Order::Torn { size, .. } => {
-                    let at = self.win.window.cursor_position().ok();
-                    let at = at.map(|c| PhysicalPosition::new(c.x - 110.0 * scale, c.y - 22.0 * scale));
-                    (Some((size.0, size.1, false)), None, at)
-                }
+                Order::Torn { size, .. } => (Some((size.0, size.1, false)), None, self.under_cursor()),
+                Order::Spare => (None, None, None),
             };
-            let plan = Plan { no, size, at, app, sibling: Some(&self.win.host) };
+            let plan = Plan { no, size, at, app, sibling: Some(&self.win.host), hidden: matches!(order, Order::Spare) };
             let made = make_window(target, &mut self.context, &self.proxy, &self.profile.settings.speed, plan);
             let win = match made {
+                Ok(win) if matches!(order, Order::Spare) => {
+                    self.spare = Some((win, Instant::now()));
+                    continue;
+                }
                 Ok(win) => win,
                 Err(e) => {
                     eprintln!("Fenster: {e}");
+                    if matches!(order, Order::Spare) {
+                        continue;
+                    }
                     if let Order::Torn { tab, .. } = order {
                         // Der Tab darf dabei nicht verloren gehen.
                         let id = tab.id;
@@ -239,10 +244,10 @@ impl App {
                 Order::Torn { tab, .. } => {
                     self.receive(*tab, 0);
                     if platform::mouse_down() {
-                        self.flying = Some(no);
-                        let _ = self.win.window.drag_window();
+                        self.fly(true);
                     }
                 }
+                Order::Spare => unreachable!("oben erledigt"),
             }
             if quiet {
                 self.front = before;
@@ -278,7 +283,7 @@ impl App {
     // --- Tabs umziehen ----------------------------------------------------------------
 
     /// Nimmt einen Tab aus dem jetzigen Fenster heraus. Er lebt dabei weiter.
-    fn take_tab(&mut self, id: u32) -> Option<Tab> {
+    pub(super) fn take_tab(&mut self, id: u32) -> Option<Tab> {
         let i = self.index(id)?;
         self.hide_popup();
         if self.win.page_fullscreen {
@@ -296,7 +301,7 @@ impl App {
     }
 
     /// Hängt einen Tab in das jetzige Fenster ein und zeigt ihn.
-    fn receive(&mut self, mut tab: Tab, at: usize) {
+    pub(super) fn receive(&mut self, mut tab: Tab, at: usize) {
         if let Some(view) = &tab.view
             && let Err(e) = self.win.host.adopt(&self.win.window, view)
         {
@@ -311,28 +316,6 @@ impl App {
         self.win.tabs.insert(at.min(self.win.tabs.len()), tab);
         self.layout();
         self.select(id);
-    }
-
-    /// Ein Tab wurde aus der Leiste gezogen, die Maustaste ist womöglich noch gedrückt.
-    pub(super) fn tear_tab(&mut self, id: u32) {
-        if self.win.app.is_some() || self.index(id).is_none() {
-            return;
-        }
-        if self.win.tabs.len() == 1 {
-            // Der einzige Tab nimmt sein Fenster mit.
-            if platform::mouse_down() {
-                if self.win.window.is_maximized() {
-                    self.win.window.set_maximized(false);
-                }
-                self.flying = Some(self.win.no);
-                let _ = self.win.window.drag_window();
-            }
-            return;
-        }
-        let (width, height, _) = self.window_size();
-        if let Some(tab) = self.take_tab(id) {
-            self.orders.push(Order::Torn { tab: Box::new(tab), size: (width, height) });
-        }
     }
 
     /// Verschiebt einen Tab in ein bestimmtes anderes Fenster; ein leeres Fenster verschwindet.
@@ -356,34 +339,6 @@ impl App {
             }
         }
         self.save_session();
-    }
-
-    /// Browserfenster, über dessen Tab-Leiste der Mauszeiger steht, und die Stelle darin.
-    fn strip_below(&self, except: u32) -> Option<(u32, usize)> {
-        let cursor = self.win.window.cursor_position().ok()?;
-        self.wins().filter(|w| w.no != except && w.app.is_none() && !w.minimized).find_map(|w| {
-            let (at, size) = (w.window.inner_position().ok()?, w.window.inner_size());
-            let scale = w.window.scale_factor();
-            let (x, y) = ((cursor.x - f64::from(at.x)) / scale, (cursor.y - f64::from(at.y)) / scale);
-            let inside = (0.0..f64::from(size.width) / scale).contains(&x) && (0.0..44.0).contains(&y);
-            // So breit sind Tabs höchstens; auf eine Stelle genau kommt es hier nicht an.
-            inside.then(|| (w.no, ((x / 220.0).round() as usize).min(w.tabs.len())))
-        })
-    }
-
-    /// Das gezogene Fenster wurde losgelassen: über einer anderen Tab-Leiste zieht es dort ein.
-    pub(super) fn land(&mut self) {
-        let Some(no) = self.flying.filter(|_| !platform::mouse_down()) else { return };
-        self.flying = None;
-        if let Some((to, at)) = self.strip_below(no)
-            && self.enter(no)
-        {
-            let ids: Vec<_> = self.win.tabs.iter().map(|t| t.id).collect();
-            for (i, id) in ids.into_iter().enumerate() {
-                self.enter(no);
-                self.send_tab(id, to, at + i);
-            }
-        }
     }
 
     // --- Schließen --------------------------------------------------------------------
@@ -419,9 +374,7 @@ impl App {
             let Some(i) = self.others.iter().position(|w| w.no == no) else { return };
             self.others.remove(i)
         };
-        if self.flying == Some(no) {
-            self.flying = None;
-        }
+        self.flight.take_if(|f| f.no == no);
         if self.front == no {
             self.front = self.win.no;
         }
@@ -477,6 +430,7 @@ impl App {
         }
         match event {
             WindowEvent::CloseRequested => self.close_window(),
+            WindowEvent::Moved(_) => self.hover(),
             WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => self.layout(),
             WindowEvent::Focused(on) => {
                 if *on {

@@ -29,22 +29,24 @@ const tabNode = id => {
 };
 
 // --- Tabs mit der Maus verschieben -------------------------------------------------
+const GLIDE = { duration: 160, easing: 'cubic-bezier(.2, .8, .2, 1)' };
 let held = null;
 const grab = (node, id, e) => { held = { node, id, start: e.clientX, grip: e.clientX - node.offsetLeft, moving: false }; };
 const drag = e => {
   if (!held) return;
   if (!(e.buttons & 1) || !held.node.isConnected) return drop();
-  if (!held.moving && Math.abs(e.clientX - held.start) < 6) return;
-  held.moving = true;
-  // Weit genug aus der Leiste gezogen: Der Tab bekommt ein eigenes Fenster, das der Maus folgt.
-  if (e.clientY > 76 || e.clientY < -30 || e.clientX < -50 || e.clientX > innerWidth + 50) {
+  if (!held.moving && Math.abs(e.clientX - held.start) < 6 && e.clientY < 44) return;
+  if (!held.moving) { held.moving = true; held.top = e.clientY; send('tab_grab'); }
+  // Aus der Leiste gezogen: Der Tab bekommt ein eigenes Fenster, das der Maus folgt.
+  if (e.clientY > 58 || e.clientY < -24 || e.clientX < -40 || e.clientX > innerWidth + 40) {
     const { node, id } = held;
-    drop();
-    node.classList.add('torn');
-    setTimeout(() => node.classList.remove('torn'), 1200);
+    held = null;
+    node.classList.remove('drag');
+    node.style.transform = '';
     return send('tear_tab', { id });
   }
   held.x = e.clientX;
+  held.y = e.clientY;
   follow();
 };
 // Hält den Tab unter dem Mauszeiger, auch nachdem er seinen Platz gewechselt hat.
@@ -53,21 +55,29 @@ const follow = () => {
   held.node.classList.add('drag');
   const strip = $('#tabs');
   const left = Math.max(0, Math.min(held.x - held.grip, strip.scrollWidth - held.node.offsetWidth));
-  held.node.style.transform = `translateX(${left - held.node.offsetLeft}px)`;
+  // Etwas Widerstand nach unten: Man spürt, dass er sich gleich löst.
+  const down = Math.max(-4, Math.min(8, ((held.y ?? 19) - (held.top ?? 19)) * .25));
+  held.node.style.transform = `translate(${left - held.node.offsetLeft}px, ${down}px)`;
   const middle = left + held.node.offsetWidth / 2;
-  const row = [...strip.children].filter(n => !n.classList.contains('leave'));
+  const row = [...strip.children].filter(n => !gone(n));
   const from = row.indexOf(held.node);
   const to = row.filter(n => n !== held.node && n.offsetLeft + n.offsetWidth / 2 < middle).length;
   if (to !== from && to !== held.asked) { held.asked = to; send('move_tab', { id: held.id, to }); }
 };
 const drop = () => {
   if (!held) return;
-  held.node.classList.remove('drag');
-  held.node.style.transform = '';
+  const { node } = held, was = node.style.transform;
   held = null;
+  node.classList.remove('drag');
+  node.style.transform = '';
+  if (was && !still()) node.animate([{ transform: was }, { transform: 'none' }], GLIDE);
 };
 addEventListener('mousemove', drag);
 addEventListener('mouseup', drop);
+
+// Platz, an dem ein Tab aus einem anderen Fenster landen würde.
+let ghost = null;
+const gone = n => n === ghost || n.classList.contains('leave');
 
 const still = () => !state.animated || matchMedia('(prefers-reduced-motion: reduce)').matches;
 const renderTabs = first => {
@@ -88,7 +98,9 @@ const renderTabs = first => {
     setTimeout(() => node.remove(), 170);
   }
   let place = strip.firstElementChild;
-  const skip = () => { while (place?.classList.contains('leave')) place = place.nextElementSibling; };
+  const skip = () => { while (place && gone(place)) place = place.nextElementSibling; };
+  // Solange einer gezogen wird, gleiten die anderen zur Seite, statt zu springen.
+  const before = held?.moving && !still() ? new Map([...strip.children].map(n => [n, n.offsetLeft])) : null;
   for (const t of state.tabs) {
     let node = tabNodes.get(t.id);
     if (!node) {
@@ -117,6 +129,14 @@ const renderTabs = first => {
       node.fallback.toggleAttribute('hidden', !!t.icon);
       if (t.icon) node.img.src = t.icon; else node.img.removeAttribute('src');
     }
+  }
+  if (before) glide(before);
+};
+
+const glide = before => {
+  for (const [node, left] of before) {
+    const by = node === held?.node || gone(node) || !node.isConnected ? 0 : left - node.offsetLeft;
+    if (by) node.animate([{ transform: `translateX(${by}px)` }, { transform: 'none' }], GLIDE);
   }
 };
 
@@ -228,6 +248,23 @@ window.transit = {
     addEventListener('message', hear);
     over = setTimeout(() => end({ working: false }), 6000);
     document.body.append(frame);
+  },
+  // Ein Tab aus einem anderen Fenster ist hereingerutscht, die Maustaste ist noch gedrückt.
+  hold({ id, x }) {
+    const node = tabNodes.get(id);
+    if (!node) return;
+    node.classList.remove('enter');
+    held = { node, id, start: -1e4, grip: Math.min(110, node.offsetWidth / 2), moving: true, x };
+    follow();
+  },
+  landing(tab) {
+    ghost?.remove();
+    ghost = null;
+    if (!tab) return;
+    const face = tab.icon ? el('img', { src: tab.icon, alt: '' }) : icon('globe');
+    ghost = el('div', { className: 'tab ghost' }, face, el('span', { className: 'name', textContent: tab.title }));
+    const row = [...$('#tabs').children].filter(n => !gone(n));
+    $('#tabs').insertBefore(ghost, row[tab.at] || null);
   },
   marks({ shown, list, folders }) {
     document.body.classList.toggle('marks', shown);

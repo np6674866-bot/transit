@@ -68,8 +68,9 @@ body.marks { grid-template-rows: 38px 46px 32px; height: 116px; }
 .tab .snd:hover { background: #ffffff26; }
 .tab.private { color: #cbb8f5; }
 .tab.private.on { background: #4b3f6b; color: #fff; }
-.tab.torn { opacity: .35 !important; }
-.tab.drag { z-index: 2; transition: none; opacity: .92; }
+.tab.ghost { opacity: .6; background: var(--tab); outline: 1px dashed var(--focus); outline-offset: -2px; animation: tab-in .14s cubic-bezier(.2, .8, .2, 1); }
+.tab.drag { z-index: 2; transition: none; background: var(--tab); color: #fff; box-shadow: 0 4px 14px #0009; }
+.tab.drag::before, .tab.drag + .tab::before { opacity: 0; }
 body.private #field { border-color: #6b57a0; }
 .tab.asleep { opacity: .55; }
 /* Zwei Tabs, deren Seiten nebeneinander stehen. */

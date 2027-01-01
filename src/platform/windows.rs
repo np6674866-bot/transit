@@ -13,7 +13,8 @@ use tao::{event_loop::EventLoopProxy, platform::windows::WindowExtWindows, windo
 use webview2_com::{Microsoft::Web::WebView2::Win32::*, *};
 use windows::{
     Win32::{
-        Foundation::{CloseHandle, HWND, LPARAM, LRESULT, WPARAM},
+        Foundation::{CloseHandle, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM},
+        Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute},
         System::{
             Com::{IStream, STREAM_SEEK_SET},
             ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS_EX, PROCESS_MEMORY_COUNTERS_EX2},
@@ -29,7 +30,7 @@ use windows::{
             Input::KeyboardAndMouse::{GetAsyncKeyState, GetKeyState, GetLastInputInfo, LASTINPUTINFO, VK_CONTROL, VK_LBUTTON, VK_MENU, VK_RBUTTON, VK_SHIFT},
             Shell::{SHCreateMemStream, ShellExecuteW},
             WindowsAndMessaging::{
-                CallWindowProcW, EnumThreadWindows, GWLP_WNDPROC, GetClassNameW, GetForegroundWindow, GetSystemMetrics, GetWindowLongPtrW, SM_SWAPBUTTON,
+                CallWindowProcW, EnumThreadWindows, GW_HWNDNEXT, GWL_EXSTYLE, GWLP_WNDPROC, GetCursorPos, GetTopWindow, GetWindow, GetWindowRect, IsWindowVisible, WM_CANCELMODE, WS_EX_TRANSPARENT, GetClassNameW, GetForegroundWindow, GetSystemMetrics, GetWindowLongPtrW, SM_SWAPBUTTON,
                 GetWindowThreadProcessId, PostMessageW, RegisterWindowMessageW, SetWindowLongPtrW, WM_CLOSE, WNDPROC,
                 HWND_TOP, IDOK, MB_ICONINFORMATION, MB_OK, MB_OKCANCEL, MessageBoxW, SW_SHOWNORMAL,
                 SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetWindowPos,
@@ -1039,6 +1040,46 @@ pub fn run_as_user(web: &Raw, script: &str) {
 }
 
 /// Ist die Maustaste zum Ziehen gedrückt? Bei vertauschten Tasten ist es die rechte.
+/// Ein Tab rutscht schon in eine Leiste, während die Maustaste noch gedrückt ist.
+pub const LIVE_MERGE: bool = true;
+
+/// Beendet das Ziehen eines Fensters, als hätte der Nutzer losgelassen.
+pub fn stop_drag(window: &Window) {
+    unsafe {
+        let _ = PostMessageW(Some(HWND(window.hwnd() as _)), WM_CANCELMODE, WPARAM(0), LPARAM(0));
+    }
+}
+
+/// Ist `under` das Fenster, das man am Mauszeiger sähe, wenn `top` nicht davor wäre?
+pub fn is_next_below(top: &Window, under: &Window) -> bool {
+    let (top, under) = (HWND(top.hwnd() as _), HWND(under.hwnd() as _));
+    unsafe {
+        let mut point = POINT::default();
+        if GetCursorPos(&mut point).is_err() {
+            return false;
+        }
+        let mut next = GetTopWindow(None).ok();
+        while let Some(window) = next {
+            let mut area = RECT::default();
+            let mut cloaked = 0u32;
+            let _ = DwmGetWindowAttribute(window, DWMWA_CLOAKED, (&raw mut cloaked).cast(), size_of::<u32>() as u32);
+            let through = GetWindowLongPtrW(window, GWL_EXSTYLE) as u32 & WS_EX_TRANSPARENT.0 != 0;
+            if window != top
+                && IsWindowVisible(window).as_bool()
+                && cloaked == 0
+                && !through
+                && GetWindowRect(window, &mut area).is_ok()
+                && (area.left..area.right).contains(&point.x)
+                && (area.top..area.bottom).contains(&point.y)
+            {
+                return window == under;
+            }
+            next = GetWindow(window, GW_HWNDNEXT).ok();
+        }
+        false
+    }
+}
+
 pub fn mouse_down() -> bool {
     unsafe {
         let swapped = GetSystemMetrics(SM_SWAPBUTTON) != 0;
