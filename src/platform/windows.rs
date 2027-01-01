@@ -14,7 +14,10 @@ use webview2_com::{Microsoft::Web::WebView2::Win32::*, *};
 use windows::{
     Win32::{
         Foundation::{CloseHandle, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM},
-        Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute},
+        Graphics::{
+            Dwm::{DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute},
+            Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromPoint},
+        },
         System::{
             Com::{IStream, STREAM_SEEK_SET},
             ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS_EX, PROCESS_MEMORY_COUNTERS_EX2},
@@ -27,10 +30,10 @@ use windows::{
             },
         },
         UI::{
-            Input::KeyboardAndMouse::{GetAsyncKeyState, GetKeyState, GetLastInputInfo, LASTINPUTINFO, VK_CONTROL, VK_LBUTTON, VK_MENU, VK_RBUTTON, VK_SHIFT},
+            Input::KeyboardAndMouse::{GetAsyncKeyState, GetKeyState, GetLastInputInfo, LASTINPUTINFO, ReleaseCapture, VK_CONTROL, VK_LBUTTON, VK_MENU, VK_RBUTTON, VK_SHIFT},
             Shell::{SHCreateMemStream, ShellExecuteW},
             WindowsAndMessaging::{
-                CallWindowProcW, EnumThreadWindows, GW_HWNDNEXT, GWL_EXSTYLE, GWLP_WNDPROC, GetCursorPos, GetTopWindow, GetWindow, GetWindowRect, IsWindowVisible, WM_CANCELMODE, WS_EX_TRANSPARENT, GetClassNameW, GetForegroundWindow, GetSystemMetrics, GetWindowLongPtrW, SM_SWAPBUTTON,
+                CallWindowProcW, EnumThreadWindows, GW_HWNDNEXT, GWL_EXSTYLE, GWLP_WNDPROC, GetCursorPos, GetTopWindow, GetWindow, GetWindowRect, IsWindowVisible, SWP_NOZORDER, WS_EX_TRANSPARENT, GetClassNameW, GetForegroundWindow, GetSystemMetrics, GetWindowLongPtrW, SM_SWAPBUTTON,
                 GetWindowThreadProcessId, PostMessageW, RegisterWindowMessageW, SetWindowLongPtrW, WM_CLOSE, WNDPROC,
                 HWND_TOP, IDOK, MB_ICONINFORMATION, MB_OK, MB_OKCANCEL, MessageBoxW, SW_SHOWNORMAL,
                 SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetWindowPos,
@@ -1040,13 +1043,43 @@ pub fn run_as_user(web: &Raw, script: &str) {
 }
 
 /// Ist die Maustaste zum Ziehen gedrückt? Bei vertauschten Tasten ist es die rechte.
-/// Ein Tab rutscht schon in eine Leiste, während die Maustaste noch gedrückt ist.
-pub const LIVE_MERGE: bool = true;
+/// Transit bewegt Fenster mit einem gezogenen Tab selbst.
+pub const MOVES_WINDOWS: bool = true;
 
-/// Beendet das Ziehen eines Fensters, als hätte der Nutzer losgelassen.
-pub fn stop_drag(window: &Window) {
+/// Nimmt der Leiste, in der das Ziehen begann, die Maus weg; danach bekommt sie, wer darunter liegt.
+pub fn release_mouse() {
     unsafe {
-        let _ = PostMessageW(Some(HWND(window.hwnd() as _)), WM_CANCELMODE, WPARAM(0), LPARAM(0));
+        let _ = ReleaseCapture();
+    }
+}
+
+/// Freie Fläche des Bildschirms unter dem Mauszeiger, ohne Taskleiste: links, oben, Breite, Höhe.
+pub fn work_area() -> Option<(f64, f64, f64, f64)> {
+    unsafe {
+        let mut point = POINT::default();
+        GetCursorPos(&mut point).ok()?;
+        let mut info = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+        let monitor = MonitorFromPoint(point, MONITOR_DEFAULTTONEAREST);
+        GetMonitorInfoW(monitor, &mut info).ok().ok()?;
+        let r = info.rcWork;
+        Some((r.left.into(), r.top.into(), (r.right - r.left).into(), (r.bottom - r.top).into()))
+    }
+}
+
+/// Legt ein Fenster genau in eine Fläche. Der unsichtbare Rahmen, den Windows darum zieht, kommt dazu.
+pub fn place(window: &Window, (x, y, width, height): (f64, f64, f64, f64)) {
+    let hwnd = HWND(window.hwnd() as _);
+    unsafe {
+        let (mut outer, mut seen) = (RECT::default(), RECT::default());
+        let known = GetWindowRect(hwnd, &mut outer).is_ok()
+            && DwmGetWindowAttribute(hwnd, DWMWA_EXTENDED_FRAME_BOUNDS, (&raw mut seen).cast(), size_of::<RECT>() as u32).is_ok();
+        let edge = if known {
+            [seen.left - outer.left, seen.top - outer.top, outer.right - seen.right, outer.bottom - seen.bottom].map(|e| e.clamp(0, 40))
+        } else {
+            [0; 4]
+        };
+        let (x, y, width, height) = (x as i32 - edge[0], y as i32 - edge[1], width as i32 + edge[0] + edge[2], height as i32 + edge[1] + edge[3]);
+        let _ = SetWindowPos(hwnd, None, x, y, width, height, SWP_NOACTIVATE | SWP_NOZORDER);
     }
 }
 

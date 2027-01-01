@@ -590,9 +590,13 @@ pub fn create_app_links(_app: &crate::apps::WebApp) -> Result<Vec<std::path::Pat
 }
 
 /// Ist die linke Maustaste gedrückt?
-/// Die Fensterverwaltung zieht das Fenster; das lässt sich von hier aus nicht abbrechen.
-pub const LIVE_MERGE: bool = false;
-pub fn stop_drag(_: &Window) {}
+/// Hier zieht die Fensterverwaltung.
+pub const MOVES_WINDOWS: bool = false;
+pub fn release_mouse() {}
+pub fn work_area() -> Option<(f64, f64, f64, f64)> {
+    None
+}
+pub fn place(_: &Window, _: (f64, f64, f64, f64)) {}
 
 /// GTK verrät nicht, was sonst noch zwischen den Fenstern liegt.
 pub fn is_next_below(_top: &Window, _under: &Window) -> bool {

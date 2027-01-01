@@ -4,11 +4,14 @@
 //! Leiste, bekommt es den Tab und steht im selben Moment unter dem Mauszeiger. Unter Windows
 //! rutscht der Tab wieder in eine Leiste, sobald er darüber ist, und lässt sich dort gleich weiter
 //! verschieben; das leere Fenster wartet dann auf das nächste Mal.
+//!
+//! Dafür bewegt Transit das Fenster selbst. Das Ziehen durch Windows läuft in einer eigenen
+//! Schleife, die sich nicht zuverlässig abbrechen und wieder aufnehmen lässt.
 
 use std::time::{Duration, Instant};
 
 use serde_json::json;
-use tao::dpi::{LogicalSize, PhysicalPosition};
+use tao::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
 
 use super::{App, Order, PUSH_EVERY, Tab, Win};
 use crate::{SIDE, platform};
@@ -30,6 +33,19 @@ pub(super) struct Flight {
     /// Die Leiste darunter: Fenster, Stelle und seit wann. Und ob sie den Platz schon zeigt.
     over: Option<(u32, usize, Instant)>,
     shown: bool,
+    /// Abstand des Mauszeigers von der Ecke des Fensters, falls Transit es selbst bewegt.
+    grip: Option<(f64, f64)>,
+    last: (f64, f64),
+    /// Eingerastet am Bildschirmrand; und die Größe davor.
+    snapped: Option<Snap>,
+    size: PhysicalSize<u32>,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Snap {
+    Left,
+    Right,
+    Whole,
 }
 
 /// Leiste unter dem Mauszeiger.
@@ -87,7 +103,11 @@ impl App {
             return;
         }
         let (width, height, _) = self.window_size();
-        let Some(tab) = self.take_tab(id) else { return };
+        // Der Tab, der hier nachrückt, darf dem neuen Fenster nicht den Vordergrund nehmen.
+        self.quiet = true;
+        let tab = self.take_tab(id);
+        self.quiet = false;
+        let Some(tab) = tab else { return };
         match self.spare.take() {
             Some((win, _)) => self.launch(win, tab, (width, height)),
             None => self.orders.push(Order::Torn { tab: Box::new(tab), size: (width, height) }),
@@ -130,8 +150,62 @@ impl App {
 
     /// Hängt das jetzige Fenster an den Mauszeiger.
     pub(super) fn fly(&mut self, by_tab: bool) {
-        self.flight = Some(Flight { no: self.win.no, by_tab, since: Instant::now(), over: None, shown: false });
-        let _ = self.win.window.drag_window();
+        let window = &self.win.window;
+        let cursor = window.cursor_position().map_or((0.0, 0.0), |c| (c.x, c.y));
+        let corner = window.outer_position().ok().map(|p| (cursor.0 - f64::from(p.x), cursor.1 - f64::from(p.y)));
+        let grip = corner.filter(|_| by_tab && platform::MOVES_WINDOWS);
+        self.flight = Some(Flight {
+            no: self.win.no,
+            by_tab,
+            since: Instant::now(),
+            over: None,
+            shown: false,
+            grip,
+            last: cursor,
+            snapped: None,
+            size: window.inner_size(),
+        });
+        if grip.is_some() {
+            platform::release_mouse();
+        } else {
+            let _ = window.drag_window();
+        }
+    }
+
+    /// Zieht das Fenster dem Mauszeiger nach. Am Bildschirmrand nimmt es wie gewohnt die halbe oder,
+    /// oben, die ganze Fläche ein.
+    fn follow(&mut self) {
+        let Some(flight) = &mut self.flight else { return };
+        let (no, Some(grip)) = (flight.no, flight.grip) else { return };
+        let Some(win) = std::iter::once(&self.win).chain(&self.others).find(|w| w.no == no) else { return };
+        let Ok(c) = win.window.cursor_position() else { return };
+        if (c.x, c.y) == flight.last {
+            return;
+        }
+        flight.last = (c.x, c.y);
+        let area = platform::work_area();
+        let snap = area.and_then(|(x, y, width, _)| match () {
+            () if c.x <= x + 2.0 => Some(Snap::Left),
+            () if c.x >= x + width - 3.0 => Some(Snap::Right),
+            () if c.y <= y + 2.0 => Some(Snap::Whole),
+            () => None,
+        });
+        if snap != flight.snapped {
+            flight.snapped = snap;
+            if snap.is_none() {
+                win.window.set_inner_size(flight.size);
+            }
+        }
+        if let (Some(snap), Some((x, y, width, height))) = (snap, area) {
+            let (left, wide) = match snap {
+                Snap::Left => (x, width / 2.0),
+                Snap::Right => (x + width / 2.0, width / 2.0),
+                Snap::Whole => (x, width),
+            };
+            platform::place(&win.window, (left, y, wide, height));
+        } else {
+            win.window.set_outer_position(PhysicalPosition::new(c.x - grip.0, c.y - grip.1));
+        }
     }
 
     /// Das Fenster wird an seiner Leiste gezogen. Mit einem einzigen Tab darf es dabei in ein
@@ -169,11 +243,14 @@ impl App {
     /// Das Fenster am Mauszeiger hat sich bewegt.
     pub(super) fn hover(&mut self) {
         let Some(flight) = &self.flight else { return };
-        if !platform::mouse_down() || flight.since.elapsed() < CALM {
+        let (no, live, calm) = (flight.no, flight.grip.is_some(), flight.since.elapsed() < CALM);
+        if !platform::mouse_down() {
             return;
         }
-        let (no, live) = (flight.no, flight.by_tab && platform::LIVE_MERGE);
-        let wait = if flight.by_tab { Duration::ZERO } else { DWELL };
+        self.follow();
+        if calm {
+            return;
+        }
         let strip = self.strip_below(no);
         if live {
             if let Some(strip) = strip {
@@ -182,6 +259,7 @@ impl App {
             return;
         }
         let Some(flight) = &mut self.flight else { return };
+        let wait = if flight.by_tab { Duration::ZERO } else { DWELL };
         let before = flight.over;
         flight.over = strip.as_ref().map(|s| (s.no, s.at, before.filter(|b| b.0 == s.no).map_or_else(Instant::now, |b| b.2)));
         let ripe = flight.over.filter(|o| o.2.elapsed() >= wait);
@@ -217,7 +295,6 @@ impl App {
         self.flight = None;
         self.hide_popup();
         self.win.window.set_visible(false);
-        platform::stop_drag(&self.win.window);
         let tab = self.win.tabs.remove(0);
         let id = tab.id;
         self.enter(strip.no);
@@ -240,6 +317,10 @@ impl App {
             return self.hover();
         }
         let Some(flight) = self.flight.take() else { return };
+        if flight.snapped == Some(Snap::Whole) && self.enter(flight.no) {
+            self.win.window.set_inner_size(flight.size);
+            self.win.window.set_maximized(true);
+        }
         let Some((to, at, _)) = flight.over.filter(|_| flight.shown) else { return };
         self.landing(to, None);
         if self.enter(flight.no) {

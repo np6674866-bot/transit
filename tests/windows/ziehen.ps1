@@ -48,6 +48,13 @@ if ([Math]::Abs($neu.X - 362) -gt 40 -or [Math]::Abs($neu.Y - 238) -gt 40) { $fe
 [Hand]::Nach(700, 24, 30); Start-Sleep -Milliseconds 500; [Hand]::Hoch(); Start-Sleep 1; Zahl 1 'Losgelassen in der Leiste'; Bild 'fertig'
 "Reihenfolge: $(Reihe)"; if ((Reihe) -ne 'english.html,,video.html') { $fehler += "Falsche Reihenfolge: $(Reihe)" }
 
+# An den linken Rand ziehen: Das Fenster nimmt die halbe Fläche ein. Danach wieder hinein.
+[Hand]::Auf(560, 24); [Hand]::Runter(); [Hand]::Nach(500, 300, 20); [Hand]::Nach(0, 320, 25); Start-Sleep -Milliseconds 400; [Hand]::Hoch(); Start-Sleep 1; Zahl 2 'Am linken Rand'; Bild 'rand'
+$neu = Wins | Where-Object { $_.Titel -match '^Videotest' }; "Am Rand: $($neu.X),$($neu.Y) $($neu.Breite)x$($neu.Hoehe)"; if ([Math]::Abs($neu.Breite - 526) -gt 20 -or $neu.Hoehe -lt 680) { $fehler += 'Einrasten am Rand klappt nicht' }
+$alt = Wins | Where-Object { $_.Titel -notmatch '^Videotest' }; [Rahmen]::Schieben($alt.Griff, 120, 200); [Rahmen]::Vorn($alt.Griff); [Rahmen]::Vorn($neu.Griff); Start-Sleep 1
+$alt = Wins | Where-Object { $_.Titel -notmatch '^Videotest' }; [Hand]::Auf(110, 24); [Hand]::Runter(); [Hand]::Nach(300, 120, 15); [Hand]::Nach(($alt.X + 560), ($alt.Y + 24), 30); Start-Sleep -Milliseconds 400; [Hand]::Hoch(); Start-Sleep 1; Zahl 1 'Vom Rand zurück'; Bild 'vom-rand'
+$a = (Wins)[0]; [Rahmen]::Schieben($a.Griff, 0, 0); Start-Sleep 1
+
 # Heraus und draußen loslassen, danach am Tab zurückholen.
 [Hand]::Auf(560, 24); [Hand]::Runter(); [Hand]::Nach(560, 330, 30); Start-Sleep -Milliseconds 300; [Hand]::Hoch(); Start-Sleep 1; Zahl 2 'Draußen losgelassen'; Bild 'zwei'
 $neu = Wins | Where-Object { $_.Titel -match '^Videotest' }

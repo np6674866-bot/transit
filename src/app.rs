@@ -285,6 +285,8 @@ pub struct App {
     flight: Option<pull::Flight>,
     /// Ein leeres, unsichtbares Fenster für den nächsten herausgezogenen Tab, und seit wann.
     spare: Option<(Win, Instant)>,
+    /// Tabs gerade nur zeigen, ohne ihr Fenster nach vorn zu holen.
+    quiet: bool,
     next_win: u32,
     /// Geschlossene Tabs, deren Downloads noch laufen.
     parked: Vec<Tab>,
@@ -350,6 +352,7 @@ impl App {
             front: 1,
             flight: None,
             spare: None,
+            quiet: false,
             next_win: 2,
             parked: Vec::new(),
             began: Instant::now(),
@@ -416,7 +419,7 @@ impl App {
             next = next.min(self.slept + SLEEP_CHECK);
         }
         if self.flight.is_some() {
-            next = next.min(Instant::now() + Duration::from_millis(16));
+            next = next.min(Instant::now() + Duration::from_millis(8));
         }
         if let Some(at) = self.spare_until() {
             next = next.min(at.max(Instant::now() + Duration::from_secs(1)));
@@ -701,7 +704,9 @@ impl App {
         if let Some(view) = self.view() {
             platform::set_idle(view, false);
             let _ = view.set_visible(true);
-            let _ = view.focus();
+            if !self.quiet {
+                let _ = view.focus();
+            }
         }
     }
 
