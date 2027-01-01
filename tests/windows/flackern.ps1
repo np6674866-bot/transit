@@ -13,6 +13,8 @@ public static class Blick {
   [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
   [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out R r);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+  [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int a, out int w, int n);
+  static bool Verhuellt(IntPtr h) { int w; return DwmGetWindowAttribute(h, 14, out w, 4) == 0 && w != 0; }
   [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr h);
   [DllImport("gdi32.dll")] static extern uint GetPixel(IntPtr dc, int x, int y);
   [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
@@ -21,7 +23,7 @@ public static class Blick {
   [DllImport("user32.dll")] static extern bool SystemParametersInfo(uint a, uint b, IntPtr c, uint d);
   static volatile bool an; static Thread faden;
   public static int Bilder, Falsch, Groessen, Wechsel, Serien; public static string Farben = "";
-  static IntPtr Gruen(out R r) { IntPtr f = IntPtr.Zero; R q = new R(); EnumWindows((h, _) => { if (IsWindowVisible(h)) { var s = new StringBuilder(100); GetWindowText(h, s, 100); if (s.ToString().StartsWith("Gruentest")) { f = h; GetWindowRect(h, out q); return false; } } return true; }, IntPtr.Zero); r = q; return f; }
+  static IntPtr Gruen(out R r) { IntPtr f = IntPtr.Zero; R q = new R(); EnumWindows((h, _) => { if (IsWindowVisible(h) && !Verhuellt(h)) { var s = new StringBuilder(100); GetWindowText(h, s, 100); if (s.ToString().StartsWith("Gruentest")) { f = h; GetWindowRect(h, out q); return false; } } return true; }, IntPtr.Zero); r = q; return f; }
   public static void Start() {
     Bilder = Falsch = Groessen = Wechsel = Serien = 0; Farben = ""; an = true;
     faden = new Thread(() => {
@@ -64,7 +66,7 @@ function Ergebnis($name, $erlaubt) {
   if ([Blick]::Serien -gt $erlaubt) { $script:fehler += "$name flackert ($([Blick]::Serien) Aussetzer)" }
 }
 [Blick]::Auf(260, 24); [Blick]::Start(); [Blick]::Runter(); [Blick]::Nach(275, 26, 400); Start-Sleep -Milliseconds 500
-[Blick]::Nach(330, 200, 300); Start-Sleep -Milliseconds 500; Ergebnis 'Herausziehen' 1; Bild 'heraus'
+[Blick]::Nach(330, 200, 300); Start-Sleep -Milliseconds 500; Ergebnis 'Herausziehen' 0; Bild 'heraus'
 [Blick]::Start(); foreach ($z in @(@(480, 300), @(200, 180), @(420, 250), @(250, 320), @(500, 190), @(300, 260))) { [Blick]::Nach($z[0], $z[1], 500) }; Ergebnis 'Umherziehen' 0; Bild 'umher'
 [Blick]::Nach(330, 120, 300); [Blick]::Hoch(); Start-Sleep 1
 # Wieder hinein, dann knapp unter der Leiste zittern, wie es eine Hand eben tut.

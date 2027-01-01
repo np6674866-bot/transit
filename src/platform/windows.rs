@@ -15,7 +15,7 @@ use windows::{
     Win32::{
         Foundation::{CloseHandle, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM},
         Graphics::{
-            Dwm::{DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute},
+            Dwm::{DWMWA_CLOAK, DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute, DwmSetWindowAttribute},
             Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTONULL, MONITORINFO, MonitorFromPoint},
         },
         Globalization::GetUserDefaultUILanguage,
@@ -1065,6 +1065,14 @@ pub fn release_mouse() {
 pub fn move_to(window: &Window, (x, y): (f64, f64)) {
     unsafe {
         let _ = SetWindowPos(HWND(window.hwnd() as _), None, x as i32, y as i32, 0, 0, SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOSIZE);
+    }
+}
+
+/// Verhüllt ein Fenster: Es ist da und zeichnet, aber auf dem Bildschirm sieht man es nicht.
+pub fn veil(window: &Window, on: bool) {
+    let on = BOOL::from(on);
+    unsafe {
+        let _ = DwmSetWindowAttribute(HWND(window.hwnd() as _), DWMWA_CLOAK, (&raw const on).cast(), size_of::<BOOL>() as u32);
     }
 }
 

@@ -286,6 +286,8 @@ pub struct App {
     flight: Option<pull::Flight>,
     /// Ein leeres, unsichtbares Fenster für den nächsten herausgezogenen Tab, und seit wann.
     spare: Option<(Win, Instant)>,
+    /// Ein Fenster, das noch verhüllt ist, bis seine Seite wieder ein Bild hat; und seit wann.
+    veiled: Option<(u32, Instant)>,
     /// Tabs gerade nur zeigen, ohne ihr Fenster nach vorn zu holen.
     quiet: bool,
     next_win: u32,
@@ -353,6 +355,7 @@ impl App {
             front: 1,
             flight: None,
             spare: None,
+            veiled: None,
             quiet: false,
             next_win: 2,
             parked: Vec::new(),
@@ -419,7 +422,7 @@ impl App {
         if cfg!(windows) && !self.rested {
             next = next.min(self.slept + SLEEP_CHECK);
         }
-        if self.flight.is_some() {
+        if self.flight.is_some() || self.veiled.is_some() {
             next = next.min(Instant::now() + Duration::from_millis(8));
         }
         if let Some(at) = self.spare_until() {
@@ -432,6 +435,7 @@ impl App {
     }
 
     pub fn tick(&mut self) {
+        self.unveil(false);
         self.land();
         self.drop_old_spare();
         self.each(|app| {

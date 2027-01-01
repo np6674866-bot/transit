@@ -21,6 +21,8 @@ const SPARE_TIME: Duration = Duration::from_secs(20);
 /// So lange muss ein Fenster, das an seiner Leiste gezogen wird, über einer anderen stehen. Wer es
 /// nur daran vorbeischiebt, will es nicht hineinlegen.
 const DWELL: Duration = Duration::from_millis(350);
+/// Ein umgezogenes WebView hat für einen Augenblick kein Bild. So lange bleibt das neue Fenster verhüllt.
+const VEIL: Duration = Duration::from_millis(45);
 /// So weit unter einer Leiste muss der Zeiger gewesen sein, bevor sie den Tab wieder annimmt. Sonst
 /// spränge er bei jeder kleinen Handbewegung zwischen den Fenstern hin und her.
 const CLEAR: f64 = 90.0;
@@ -137,12 +139,22 @@ impl App {
         self.receive(tab, 0);
         // Erst zeigen, wenn Tab und Seite an ihrem Platz sind.
         self.push_now();
+        platform::veil(&self.win.window, true);
+        self.veiled = Some((no, Instant::now()));
         self.win.window.set_visible(true);
         self.win.window.set_focus();
         if platform::mouse_down() {
             self.fly_from(true, Some((source, CLEAR)));
         }
         self.save_session();
+    }
+
+    /// Zeigt das verhüllte Fenster, sobald es so weit ist, oder mit `now` sofort.
+    pub(super) fn unveil(&mut self, now: bool) {
+        let Some((no, _)) = self.veiled.take_if(|v| now || v.1.elapsed() >= VEIL) else { return };
+        if let Some(win) = self.wins().find(|w| w.no == no) {
+            platform::veil(&win.window, false);
+        }
     }
 
     fn push_now(&mut self) {
@@ -273,6 +285,7 @@ impl App {
         if !platform::mouse_down() {
             return;
         }
+        self.unveil(false);
         self.follow();
         let near = avoid.is_some_and(|(strip, reach)| self.near_strip(strip, reach));
         if let Some(flight) = self.flight.as_mut().filter(|_| !near) {
@@ -320,6 +333,7 @@ impl App {
             return;
         }
         self.flight = None;
+        self.unveil(true);
         self.hide_popup();
         self.win.window.set_visible(false);
         let tab = self.win.tabs.remove(0);

@@ -38,17 +38,21 @@ const drag = e => {
   if (!held.moving && Math.abs(e.clientX - held.start) < 6 && e.clientY < 44) return;
   if (!held.moving) { held.moving = true; held.top = e.clientY; send('tab_grab'); }
   // Aus der Leiste gezogen: Der Tab bekommt ein eigenes Fenster, das der Maus folgt.
-  if (e.clientY > (held.caught ? 84 : 58) || e.clientY < -24 || e.clientX < -40 || e.clientX > innerWidth + 40) {
-    const { node, id } = held;
-    held = null;
-    node.classList.remove('drag');
-    node.style.transform = '';
-    return send('tear_tab', { id });
-  }
+  if (e.clientY > (held.caught ? 72 : 58) || e.clientY < -24 || e.clientX < -40 || e.clientX > innerWidth + 40) return tear();
   held.x = e.clientX;
   held.y = e.clientY;
   follow();
 };
+const tear = () => {
+  const { node, id } = held;
+  held = null;
+  node.classList.remove('drag');
+  node.style.transform = '';
+  send('tear_tab', { id });
+};
+// Kam der Tab aus einem anderen Fenster, endet die Mausverfolgung am Rand der Leiste. Eine schnelle
+// Bewegung überspringt die Grenze oben; dann zählt das Verlassen.
+document.documentElement.addEventListener('mouseleave', e => { if (held?.caught && e.buttons & 1) tear(); });
 // Hält den Tab unter dem Mauszeiger, auch nachdem er seinen Platz gewechselt hat.
 const follow = () => {
   if (!held?.moving) return;
