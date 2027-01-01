@@ -27,7 +27,8 @@ function Wins { @([Rahmen]::Alle() | Where-Object { $_.Titel -match 'Transit$' }
 function Zahl($soll, $wo) { $n = (Wins).Count; "$wo`: $n Fenster ($((Wins | ForEach-Object { $_.Titel }) -join ' | '))"; if ($n -ne $soll) { $script:fehler += "$wo`: $n statt $soll Fenster" } }
 function Reihe { ((Get-Content profil\session.json -Raw) | ConvertFrom-Json).tabs -replace '.*/', '' -join ',' }
 $p = Start-Process $exe -PassThru -RedirectStandardError protokoll.txt
-Start-Sleep 20; $a = (Wins)[0]; [Rahmen]::Schieben($a.Griff, 0, 0); [Rahmen]::Vorn($a.Griff); Start-Sleep 1
+$uhr = [Diagnostics.Stopwatch]::StartNew(); while (-not ([Rahmen]::Alle() | Where-Object { $_.Titel -match 'Videotest' }) -and $uhr.ElapsedMilliseconds -lt 60000) { Start-Sleep 1 }
+Start-Sleep 4; $a = (Wins)[0]; [Rahmen]::Schieben($a.Griff, 0, 0); [Rahmen]::Vorn($a.Griff); Start-Sleep 1
 $null = Zahl 1 'Start'
 
 # Zweiten Tab greifen, in der Leiste bewegen, dann nach unten heraus.

@@ -48,6 +48,7 @@ def los(h):
 
     # Sprache im laufenden Betrieb umstellen
     s = Seite('transit.localhost/einstellungen'); s.js("send('set', {key: 'language', value: 'en'})"); time.sleep(3); h.bild('englisch-einstellungen')
-    h.pruefe('Einstellungen auf Englisch', 'Dark mode' in (Seite('transit.localhost/einstellungen').js('document.body.innerText') or ''))
+    text = Seite('transit.localhost/einstellungen').js('document.body.innerText') or ''; rest = re.findall(r'[^\n]*(?:[äöüß„]|\bist\b|\bnicht\b|\bund\b)[^\n]*', text)
+    h.pruefe('Einstellungen auf Englisch', 'Dark mode' in text and not rest, str(rest[:4]))
     h.tippe('Menu', 2); h.bild('englisch-menue'); x = h.baum(); h.pruefe('Menü auf Englisch', all(w in x for w in ('New private tab', 'Find in page')) or 'New private tab' in x and 'Settings' in x)
     h.adb('shell', 'input', 'keyevent', 'KEYCODE_BACK'); time.sleep(1); h.tippe('Tabs', 2); x = h.baum(); h.bild('englisch-tabs'); h.pruefe('Tab-Übersicht auf Englisch', 'Search tabs' in x and 'New tab' in x)

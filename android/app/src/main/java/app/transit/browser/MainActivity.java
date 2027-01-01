@@ -1017,6 +1017,7 @@ public class MainActivity extends Activity {
     /** Alles, was Transit selbst anzeigt, erscheint in der neuen Sprache neu. */
     private void changeLanguage() {
         L.set(this, store.settings.optString("language", "auto"));
+        updateState = update != null ? L.t("Version {0} ist da", update.version()) : "";
         reconfigure();
         for (Runnable r : labels) r.run();
         for (Tab t : tabs) if (t.view != null && Pages.internal(t.url)) t.view.reload();

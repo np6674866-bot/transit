@@ -13,7 +13,8 @@ $fehler = @()
 function Fenster { @([Rahmen]::Alle() | Where-Object { $_.Titel -match 'Transit$' })[0] }
 function Teilung { ((Get-Content profil\session.json -Raw) | ConvertFrom-Json).split -join ' ' }
 $p = Start-Process $exe -PassThru -RedirectStandardError protokoll.txt
-Start-Sleep 20; $a = Fenster; [Rahmen]::Schieben($a.Griff, 0, 0); [Rahmen]::Vorn($a.Griff); Start-Sleep 1; Bild 'beide'
+$uhr = [Diagnostics.Stopwatch]::StartNew(); while (-not ([Rahmen]::Alle() | Where-Object { $_.Titel -match 'lighthouse' }) -and $uhr.ElapsedMilliseconds -lt 60000) { Start-Sleep 1 }
+Start-Sleep 4; $a = Fenster; [Rahmen]::Schieben($a.Griff, 0, 0); [Rahmen]::Vorn($a.Griff); Start-Sleep 1; Bild 'beide'
 "Titel: $($a.Titel) $($a.Breite)x$($a.Hoehe)"
 if ($a.Titel -notmatch 'lighthouse') { $fehler += "Links sollte aktiv sein: $($a.Titel)" }
 
